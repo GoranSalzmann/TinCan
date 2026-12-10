@@ -9,6 +9,6 @@
     "livekit-client": "^2.23.0",
     "livekit-server-sdk": "^2.19.2",
     "playwright-core": "^1.60.0",
-    "ws": "^8.18.0"
+    "ws": "^8.23.0"
   }
 }
