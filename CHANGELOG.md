@@ -6,6 +6,8 @@ The release workflow copies the section for the tagged version into the GitHub R
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-18
+
 ### Security
 
 - **Password reset codes** are now drawn evenly from all 30 characters. Before, the first 16 characters of the alphabet came up slightly more often, which made a code a little easier to guess.
@@ -245,7 +247,15 @@ First release (1.0.0). There was no public beta. Everything below was built befo
 - One server per community, SQLite only, no desktop or native mobile app, no two-factor login, no email.
 - The host can read text, files and, through the key derivation, voice.
 
-[Unreleased]: https://github.com/GoranSalzmann/TinCan/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/GoranSalzmann/TinCan/compare/v2.1.1...HEAD
+[2.1.1]: https://github.com/GoranSalzmann/TinCan/compare/v2.1.0...v2.1.1
+[2.1.0]: https://github.com/GoranSalzmann/TinCan/compare/v2.0.0...v2.1.0
+[2.0.0]: https://github.com/GoranSalzmann/TinCan/compare/v1.3.0...v2.0.0
+[1.3.0]: https://github.com/GoranSalzmann/TinCan/compare/v1.2.2...v1.3.0
+[1.2.2]: https://github.com/GoranSalzmann/TinCan/compare/v1.2.1...v1.2.2
+[1.2.1]: https://github.com/GoranSalzmann/TinCan/compare/v1.2.0...v1.2.1
+[1.2.0]: https://github.com/GoranSalzmann/TinCan/compare/v1.1.1...v1.2.0
+[1.1.1]: https://github.com/GoranSalzmann/TinCan/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/GoranSalzmann/TinCan/compare/v1.0.5...v1.1.0
 [1.0.5]: https://github.com/GoranSalzmann/TinCan/compare/v1.0.4...v1.0.5
 [1.0.4]: https://github.com/GoranSalzmann/TinCan/compare/v1.0.3...v1.0.4
