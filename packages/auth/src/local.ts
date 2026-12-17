@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { randomBytes } from "node:crypto";
 import type { AuthAdapter, Identity, PasswordCredentials } from "./port.js";
 import { DEFAULT_ARGON2, hashPassword, verifyPassword, type Argon2Params } from "./password.js";
 
@@ -32,7 +33,7 @@ export class LocalAuthAdapter implements AuthAdapter {
 
   /** A hash of a random password, made once with the current parameters, to verify against for unknown users. */
   #dummyHash(): Promise<string> {
-    this.#dummy ??= hashPassword(`dummy-${Math.random()}-${Date.now()}`, this.#params);
+    this.#dummy ??= hashPassword(randomBytes(16).toString("hex"), this.#params);
     return this.#dummy;
   }
 

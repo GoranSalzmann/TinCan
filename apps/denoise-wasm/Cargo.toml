@@ -2,7 +2,7 @@
 name = "tincan-denoise"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.88"
 license = "AGPL-3.0-or-later"
 publish = false
 description = "DeepFilterNet3 as an import-free WebAssembly module for the Tin Can voice pipeline (09 §3, tier A)"
