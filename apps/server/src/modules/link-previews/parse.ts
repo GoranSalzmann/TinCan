@@ -89,9 +89,28 @@ export interface PageMeta {
   oembedHref: string | null;
 }
 
+const HIDDEN_PASSES = 8;
+
+/**
+ * Cuts comments, scripts, styles and noscript blocks. An unterminated one runs to the end of the input, as in a
+ * browser. Cutting can join the pieces around it into a new opener (`<!<!-- -->--`), so it repeats until nothing
+ * changes; input still changing after a few passes is cut at its first remaining opener.
+ */
+export function stripHidden(html: string): string {
+  let src = html;
+  for (let pass = 0; pass < HIDDEN_PASSES; pass++) {
+    // One alternation, so the leftmost opener wins: a `<!--` inside a script string is not a comment.
+    const next = src.replace(/<!--[\s\S]*?(?:-->|$)|<(script|style|noscript)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, "");
+    if (next === src) return src;
+    src = next;
+  }
+  const rest = src.search(/<!--|<(?:script|style|noscript)\b/i);
+  return rest >= 0 ? src.slice(0, rest) : src;
+}
+
 /** Reads the head of an HTML page. Scripts, styles and comments are cut first; nothing is evaluated. */
 export function parseHead(html: string): PageMeta {
-  let src = html.replace(/<!--[\s\S]*?-->/g, "").replace(/<(script|style|noscript)\b[\s\S]*?<\/\1\s*>/gi, "");
+  let src = stripHidden(html);
   const end = src.search(/<\/head\s*>|<body\b/i);
   if (end >= 0) src = src.slice(0, end);
   const meta = new Map<string, string>();
