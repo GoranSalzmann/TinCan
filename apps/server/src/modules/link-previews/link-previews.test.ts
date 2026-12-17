@@ -8,7 +8,7 @@ import { startTestServer, type TestServer, type TestUser } from "../../testing/h
 import type { LinkPreviewApi } from "./api.js";
 import { defaultNetwork, FetchError, safeFetch, type FetchLimits, type FetchNetwork } from "./fetcher.js";
 import { ipv6Bytes, isPublicAddress } from "./ip.js";
-import { cleanText, decodeEntities, fromMeta, parseHead, plainTextFromHtml } from "./parse.js";
+import { cleanText, decodeEntities, fromMeta, parseHead, plainTextFromHtml, stripHidden } from "./parse.js";
 import { domainMatches, providerFor } from "./providers.js";
 
 describe("isPublicAddress", () => {
@@ -120,6 +120,26 @@ describe("parsing", () => {
     expect(u.imageUrl).toBe("https://example.com/img/a.png");
     expect(u.siteName).toBe("Example");
     expect(u.video).toBe(false);
+  });
+  it("ignores meta tags hidden in nested, overlapping or unterminated comments and scripts", () => {
+    const real = '<meta property="og:title" content="real">';
+    const evil = '<meta property="og:title" content="evil">';
+    // Cutting the inner comment joins `<!` and `--` into a new comment opener.
+    expect(parseHead(`<!<!--- -->-- ${evil} -->${real}`).meta.get("og:title")).toBe("real");
+    expect(parseHead(`<!-<!-- x -->- ${evil} -->${real}`).meta.get("og:title")).toBe("real");
+    expect(parseHead(`<scr<!-- -->ipt>${evil}</script>${real}`).meta.get("og:title")).toBe("real");
+    // An unterminated comment or script hides everything after it.
+    expect(parseHead(`<title>t</title><!-- ${evil}`).meta.has("og:title")).toBe(false);
+    expect(parseHead(`<title>t</title><script>${evil}`).meta.has("og:title")).toBe(false);
+    expect(parseHead(`<title>t</title><!-- ${evil}`).title).toBe("t");
+    // Deeply nested openers still hide what is inside them, also past the pass limit.
+    const deep = `${"<!".repeat(20)}<!-- -->${"--".repeat(20)} ${evil} -->`;
+    expect(parseHead(deep).meta.has("og:title")).toBe(false);
+    const deeper = `${real}${"<!".repeat(10)}<!-- -->${"-- -->".repeat(9)}-- ${evil} -->`;
+    expect(parseHead(deeper).meta.get("og:title")).toBe("real");
+    expect(stripHidden(deeper)).not.toContain("evil");
+    // A comment opener inside a script string is not a comment.
+    expect(parseHead(`<script>var s="<!--";</script>${real}`).meta.get("og:title")).toBe("real");
   });
   it("does not accept javascript: or data: images", () => {
     const head = parseHead(

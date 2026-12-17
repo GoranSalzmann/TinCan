@@ -5,6 +5,7 @@ import {
   GATEWAY_PATH,
   GATEWAY_VERSION,
   NON_RESUMABLE_CLOSE_CODES,
+  GATEWAY_DEFAULTS,
   Op,
   type ClientInfo,
   type HelloPayload,
@@ -54,6 +55,15 @@ const OPEN = 1;
 export function gatewayUrl(origin: Location | { protocol: string; host: string }): string {
   const scheme = origin.protocol === "https:" ? "wss:" : "ws:";
   return `${scheme}//${origin.host}${GATEWAY_PATH}?v=${GATEWAY_VERSION}&encoding=json`;
+}
+
+/** Bounds for the server's heartbeat interval (it sends 25 s), so a broken or hostile value cannot spin or stall the timer. */
+export const HEARTBEAT_MIN_MS = 1_000;
+export const HEARTBEAT_MAX_MS = 5 * 60_000;
+
+export function heartbeatInterval(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return GATEWAY_DEFAULTS.heartbeatIntervalMs;
+  return Math.min(HEARTBEAT_MAX_MS, Math.max(HEARTBEAT_MIN_MS, Math.floor(value)));
 }
 
 export class GatewayClient {
@@ -157,7 +167,7 @@ export class GatewayClient {
           this.#set("too-old");
           return;
         }
-        this.#startHeartbeat(socket, hello.heartbeatIntervalMs);
+        this.#startHeartbeat(socket, heartbeatInterval(hello.heartbeatIntervalMs));
         await this.#authenticate(socket);
         return;
       }
