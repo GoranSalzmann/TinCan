@@ -134,6 +134,17 @@ describe("auth gate", () => {
   });
 
   it("shows the empty layout to a logged-in user", async () => {
+    // jsdom evaluates media queries against a fixed 1024px screen, where the members pane starts
+    // closed; this test is about the full layout of a wide desktop window.
+    vi.stubGlobal(
+      "matchMedia",
+      (q: string) =>
+        ({
+          matches: q.includes("min-width"),
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+        }) as unknown as MediaQueryList,
+    );
     fakeServer({ setupRequired: false, loggedIn: true });
     renderApp("/login");
     expect(await screen.findByRole("group", { name: "Your account" })).toBeInTheDocument();

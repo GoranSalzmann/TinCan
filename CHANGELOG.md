@@ -6,6 +6,14 @@ The release workflow copies the section for the tagged version into the GitHub R
 
 ## [Unreleased]
 
+### Security
+
+- Updated `semver` to 7.8.6 (used by the server through fastify and sharp) for a denial-of-service fix in range parsing. The development tools also get the fixed `cross-spawn` (7.1.2) and `minimatch` (11.0.13); `pnpm audit` is clean again.
+
+### Changed
+
+- Dependency updates (minor and patch versions of the libraries and development tools, and `@testing-library/jest-dom` 8 for the tests).
+
 ## [2.1.0] - 2026-11-16
 
 ### Before you upgrade
