@@ -6,6 +6,12 @@ The release workflow copies the section for the tagged version into the GitHub R
 
 ## [Unreleased]
 
+### Security
+
+- **Password reset codes** are now drawn evenly from all 30 characters. Before, the first 16 characters of the alphabet came up slightly more often, which made a code a little easier to guess.
+- **Link previews** no longer read tags from inside a comment or script that a page splits or leaves unclosed to slip them past the parser.
+- **The web client** keeps the heartbeat interval the server sends within 1 second to 5 minutes, so a bad value cannot make it beat in a tight loop or never.
+
 ## [2.1.0] - 2026-11-16
 
 ### Before you upgrade
