@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
 import { CloseCode, Op } from "@tincan/shared";
-import { GatewayClient, gatewayUrl, type GatewayState, type SocketLike } from "./client.js";
+import {
+  GatewayClient,
+  gatewayUrl,
+  heartbeatInterval,
+  type GatewayState,
+  type SocketLike,
+} from "./client.js";
 
 class FakeSocket implements SocketLike {
   readyState = 0;
@@ -112,6 +118,27 @@ describe("GatewayClient", () => {
     expect(second.ms).toBe(1000);
     second.fn();
     expect(h.sockets[0]!.closedWith).toBeNull(); // acked, so fine
+  });
+
+  it("keeps the server's heartbeat interval within sane bounds", async () => {
+    expect(heartbeatInterval(25_000)).toBe(25_000);
+    expect(heartbeatInterval(0)).toBe(1_000);
+    expect(heartbeatInterval(-5)).toBe(1_000);
+    expect(heartbeatInterval(1e12)).toBe(5 * 60_000);
+    expect(heartbeatInterval(Infinity)).toBe(25_000);
+    expect(heartbeatInterval(NaN)).toBe(25_000);
+    expect(heartbeatInterval("1000")).toBe(25_000);
+    expect(heartbeatInterval(undefined)).toBe(25_000);
+
+    const h = harness();
+    h.client.connect();
+    h.sockets[0]!.serverSend({ op: Op.HELLO, d: { heartbeatIntervalMs: 2 ** 40, apiVersion: 1 } });
+    await h.flush();
+    const first = h.live().at(-1)!;
+    expect(first.ms).toBe(150_000); // clamped 5 min × random()
+    first.fn();
+    h.sockets[0]!.serverSend({ op: Op.HEARTBEAT_ACK, d: null });
+    expect(h.live().at(-1)!.ms).toBe(5 * 60_000);
   });
 
   it("closes the connection when a heartbeat was never acknowledged", async () => {
