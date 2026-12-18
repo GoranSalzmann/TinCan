@@ -65,11 +65,13 @@ export function TileGrid({
 }
 
 const frame = (speaking: boolean) =>
-  `relative flex min-w-0 aspect-video min-h-52 flex-col items-center justify-center gap-2 p-3 overflow-hidden rounded-lg border-2 bg-bg-sidebar focus-visible:outline-2 ${speaking ? "border-success" : "border-transparent"}`;
+  `relative flex w-full min-w-0 aspect-video min-h-60 flex-col items-center justify-center gap-2 p-3 overflow-hidden rounded-lg border-2 bg-bg-sidebar focus-visible:outline-2 ${speaking ? "border-speaking" : "border-transparent"}`;
 
 function Badge({ children }: { children: ReactNode }) {
   return (
-    <span className="rounded bg-black/70 px-1.5 py-0.5 text-xs font-semibold text-white">{children}</span>
+    <span className="rounded bg-bg-video-label px-1.5 py-0.5 text-xs font-semibold text-text-on-video">
+      {children}
+    </span>
   );
 }
 
@@ -123,7 +125,7 @@ export function PersonTile({
               aria-label={v.t("video.stopWatchingCamera", { name: v.name })}
               title={v.t("video.stopWatching")}
               onClick={() => void unwatchStream(p.userId, "camera")}
-              className="absolute end-2 top-2 rounded-md bg-black/70 p-1.5 text-white opacity-0 focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100"
+              className="absolute end-2 top-2 rounded-md bg-bg-video-label p-1.5 text-text-on-video opacity-0 focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100"
             >
               <EyeOff aria-hidden="true" size={16} />
             </button>
@@ -141,9 +143,9 @@ export function PersonTile({
         </>
       )}
       <div
-        className={`flex items-center gap-2 ${showVideo ? "absolute inset-x-0 bottom-0 bg-black/60 px-2 py-1 text-white" : ""}`}
+        className={`flex max-w-full items-center gap-2 ${showVideo ? "absolute inset-x-0 bottom-0 bg-bg-video-label px-2 py-1 text-text-on-video" : ""}`}
       >
-        <bdi className="max-w-48 truncate font-medium">{v.label}</bdi>
+        <bdi className="min-w-0 max-w-48 truncate font-medium">{v.label}</bdi>
         {v.deafened ? (
           <Headphones aria-label={v.t("voice.deafened")} size={16} />
         ) : v.muted ? (
@@ -226,7 +228,7 @@ export function ScreenTile({
           {!v.mine ? <WatchButton label={v.t("video.watchStream")} onClick={watch} /> : null}
         </>
       )}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-2 bg-black/60 px-2 py-1 text-white">
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-2 bg-bg-video-label px-2 py-1 text-text-on-video">
         <bdi className="min-w-0 flex-1 truncate text-sm">{v.t("video.screen.label", { name: v.label })}</bdi>
         <Badge>{v.t("video.badge.live")}</Badge>
       </div>

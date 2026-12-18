@@ -41,9 +41,9 @@ export function StreamView({ streamKey }: { streamKey: string }) {
   return (
     <section
       aria-label={t("video.streamView", { name })}
-      className="group relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg bg-black"
+      className="group relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg bg-bg-video"
     >
-      <div className="flex items-center gap-2 bg-black/70 px-3 py-1 text-sm text-white">
+      <div className="flex items-center gap-2 bg-bg-video-label px-3 py-1 text-sm text-text-on-video">
         <bdi className="font-medium">
           {t(k.source === "screen" ? "video.screen.label" : "video.camera.label", { name })}
         </bdi>
@@ -60,7 +60,7 @@ export function StreamView({ streamKey }: { streamKey: string }) {
         className="min-h-0 flex-1 object-contain"
         onResolution={(w, h) => setRes({ w, h })}
       />
-      <div className="flex flex-wrap items-center gap-3 bg-black/70 px-3 py-2 text-sm text-white focus-within:opacity-100">
+      <div className="flex flex-wrap items-center gap-3 bg-bg-video-label px-3 py-2 text-sm text-text-on-video focus-within:opacity-100">
         {hasAudio ? (
           <>
             <VolumeSlider
@@ -73,7 +73,7 @@ export function StreamView({ streamKey }: { streamKey: string }) {
               type="button"
               aria-pressed={muted}
               aria-label={muted ? t("video.unmuteStream") : t("video.muteStream")}
-              className="rounded-md p-1.5 hover:bg-white/20"
+              className="rounded-md p-1.5 hover:bg-text-on-video/20"
               onClick={() => void setStreamMuted(streamKey, !muted)}
             >
               {muted ? <VolumeX aria-hidden="true" size={18} /> : <Volume2 aria-hidden="true" size={18} />}
@@ -97,7 +97,7 @@ export function StreamView({ streamKey }: { streamKey: string }) {
         {pip ? (
           <button
             type="button"
-            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 hover:bg-white/20"
+            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 hover:bg-text-on-video/20"
             onClick={() => void video.current?.requestPictureInPicture().catch(() => undefined)}
           >
             <PictureInPicture2 aria-hidden="true" size={16} />
@@ -106,7 +106,7 @@ export function StreamView({ streamKey }: { streamKey: string }) {
         ) : null}
         <button
           type="button"
-          className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 hover:bg-white/20"
+          className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 hover:bg-text-on-video/20"
           onClick={() => void video.current?.requestFullscreen?.().catch(() => undefined)}
         >
           <Maximize aria-hidden="true" size={16} />
@@ -114,7 +114,7 @@ export function StreamView({ streamKey }: { streamKey: string }) {
         </button>
         <button
           type="button"
-          className="ms-auto rounded-md px-3 py-1.5 hover:bg-white/20"
+          className="ms-auto rounded-md px-3 py-1.5 hover:bg-text-on-video/20"
           onClick={() => void unwatchStream(k.userId, k.source)}
         >
           {t("video.stopWatching")}

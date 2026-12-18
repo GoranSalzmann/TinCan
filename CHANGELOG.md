@@ -6,6 +6,10 @@ The release workflow copies the section for the tagged version into the GitHub R
 
 ## [Unreleased]
 
+### Fixed
+
+- **The call view** keeps every tile inside its column. Before, tiles overlapped their neighbours on a desktop with the member list open and ran past the edge on a phone. The speaking ring now has its own colour instead of the text colour, and names and controls over video are readable in light mode.
+
 ## [2.1.1] - 2026-12-18
 
 ### Security

@@ -77,7 +77,7 @@ export function StreamSurface({
       data-live={live ? "1" : "0"}
       onLoadedMetadata={(e) => onResolution?.(e.currentTarget.videoWidth, e.currentTarget.videoHeight)}
       onResize={(e) => onResolution?.(e.currentTarget.videoWidth, e.currentTarget.videoHeight)}
-      className={`bg-black ${mirror ? "-scale-x-100" : ""} ${className}`}
+      className={`bg-bg-video ${mirror ? "-scale-x-100" : ""} ${className}`}
     />
   );
 }
