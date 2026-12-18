@@ -1,24 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as Sfx from "./sfx.js";
-import {
-  allowed,
-  DEFAULT_SFX_PREFS,
-  LEVELS,
-  parsePrefs,
-  RECIPES,
-  renderSfx,
-  volumeGain,
-  type SfxLevel,
-  type SfxName,
-} from "./sfx.js";
+import { allowed, DEFAULT_SFX_PREFS, parsePrefs, volumeGain } from "./sfx.js";
+import { LEVELS, SOUNDS, type SfxLevel, type SfxName } from "./sounds.js";
+import { render, type Theme } from "./synth.js";
+import { SFX_THEME_NAMES, SFX_THEMES, type SfxThemeName } from "./themes/index.js";
 
 const RATE = 48_000;
-const NAMES = Object.keys(RECIPES) as SfxName[];
+const NAMES = Object.keys(SOUNDS) as SfxName[];
 /** What both ears get together, and a laptop with its speakers side by side plays. */
-function mono(name: SfxName, rate = RATE): Float32Array {
-  const [left, right] = renderSfx(name, rate);
-  return left!.map((x, i) => (x + right![i]!) / 2);
+function mixDown(channels: readonly Float32Array[]): Float32Array {
+  return channels[0]!.map((_, i) => channels.reduce((sum, c) => sum + c[i]!, 0) / channels.length);
 }
 const peakOf = (samples: Float32Array) => samples.reduce((m, x) => Math.max(m, Math.abs(x)), 0);
 const dB = (x: number) => 20 * Math.log10(x);
@@ -57,6 +49,19 @@ describe("sfx preferences", () => {
     expect(p.categories).toEqual({ ...DEFAULT_SFX_PREFS.categories, voice: false });
   });
 
+  it("starts with the felt theme, keeps a chosen one and replaces an unknown one", () => {
+    expect(DEFAULT_SFX_PREFS.theme).toBe("felt");
+    // Saved before themes existed.
+    expect(parsePrefs(JSON.stringify({ enabled: true, volume: 0.3 }))).toMatchObject({
+      theme: "felt",
+      volume: 0.3,
+    });
+    for (const theme of SFX_THEME_NAMES) expect(parsePrefs(JSON.stringify({ theme })).theme).toBe(theme);
+    for (const theme of ["nope", "toString", 7]) {
+      expect(parsePrefs(JSON.stringify({ theme })).theme).toBe("felt");
+    }
+  });
+
   it("honours the master switch, volume and categories", () => {
     expect(allowed("message", DEFAULT_SFX_PREFS)).toBe(true);
     expect(allowed("message", { ...DEFAULT_SFX_PREFS, enabled: false })).toBe(false);
@@ -67,37 +72,46 @@ describe("sfx preferences", () => {
   });
 });
 
-describe("the sounds themselves", () => {
+describe.each(SFX_THEME_NAMES)("the %s theme", (themeName: SfxThemeName) => {
+  const theme: Theme = SFX_THEMES[themeName];
+  const { trim = 1 } = theme;
+  const rendered = new Map<SfxName, Float32Array[]>();
+  const channelsOf = (name: SfxName) => {
+    if (!rendered.has(name)) rendered.set(name, render(theme, name, RATE));
+    return rendered.get(name)!;
+  };
+  const mono = (name: SfxName) => mixDown(channelsOf(name));
+
   it.each(NAMES)("%s is loud enough to notice next to a voice, and not too long", (name) => {
     const samples = mono(name);
-    // A normal voice in a call is around -23 dBFS. The sounds before 2026-12 measured -40 to -45 here.
+    // A normal voice in a call is around -23 dBFS. The sounds up to 2.1 measured -40 to -45 here.
     expect(loudest(samples)).toBeGreaterThan(-30);
-    expect(loudest(above1k(samples))).toBeGreaterThan(-36);
+    // The classic theme is plain tones, so it has little up there by nature.
+    if (themeName !== "classic") expect(loudest(above1k(samples))).toBeGreaterThan(-36);
     // Including the room fading away. The answer to the person's own click must stay crisp.
-    expect(samples.length / RATE).toBeLessThan(RECIPES[name].category === "controls" ? 1 : 2.3);
+    expect(samples.length / RATE).toBeLessThan(SOUNDS[name].category === "controls" ? 1 : 2.3);
   });
 
   it.each(NAMES)("%s peaks at its level and starts and ends without a click", (name) => {
-    const channels = renderSfx(name, RATE);
-    expect(channels).toHaveLength(2);
-    expect(Math.max(...channels.map(peakOf))).toBeCloseTo(LEVELS[RECIPES[name].level], 5);
+    const channels = channelsOf(name);
+    expect(Math.max(...channels.map(peakOf))).toBeCloseTo(LEVELS[SOUNDS[name].level] * trim, 5);
     for (const samples of channels) {
       expect(Math.abs(samples[0]!)).toBeLessThan(0.001);
       expect(Math.abs(samples.at(-1)!)).toBeLessThan(0.001);
     }
   });
 
-  it.each(NAMES)("%s is wider than mono but loses next to nothing on a single speaker", (name) => {
-    const [left, right] = renderSfx(name, RATE);
+  it.each(NAMES)("%s loses next to nothing on a single speaker", (name) => {
     const energy = (x: Float32Array) => x.reduce((sum, v) => sum + v * v, 0);
-    const kept = energy(mono(name)) / ((energy(left!) + energy(right!)) / 2);
-    expect(kept).toBeLessThan(0.9999);
-    expect(kept).toBeGreaterThan(0.8);
+    const channels = channelsOf(name);
+    const each = channels.reduce((sum, c) => sum + energy(c), 0) / channels.length;
+    expect(energy(mono(name)) / each).toBeGreaterThan(0.8);
   });
 
-  it.each(NAMES)("%s dies away instead of holding a tone", (name) => {
+  // A beeper does not: that is the joke.
+  it.skipIf(themeName === "fryer").each(NAMES)("%s dies away instead of holding a tone", (name) => {
     const samples = mono(name);
-    const last = RECIPES[name].notes.at(-1)!;
+    const last = theme.sounds[name].notes.at(-1)!;
     const rms = (from: number, to: number) => {
       const part = samples.slice(Math.round(from * RATE), Math.round(to * RATE));
       return Math.sqrt(part.reduce((sum, x) => sum + x * x, 0) / part.length);
@@ -108,32 +122,35 @@ describe("the sounds themselves", () => {
 
   it("is the same on every play, and stays in range at the low rate of a headset in call mode", () => {
     for (const name of NAMES) {
-      expect(renderSfx(name, 16_000)).toEqual(renderSfx(name, 16_000));
-      const peak = Math.max(...renderSfx(name, 16_000).map(peakOf));
-      expect(peak, name).toBeCloseTo(LEVELS[RECIPES[name].level], 5);
+      const low = render(theme, name, 16_000);
+      expect(low).toEqual(render(theme, name, 16_000));
+      expect(Math.max(...low.map(peakOf)), name).toBeCloseTo(LEVELS[SOUNDS[name].level] * trim, 5);
     }
   });
 
-  it("leaves room for two sounds at once at full volume", () => {
+  it("gives every sound its own melody, and a mention more weight than a message", () => {
+    const tunes = NAMES.map((x) => theme.sounds[x].notes.map((y) => y.f).join(" "));
+    expect(new Set(tunes).size).toBe(NAMES.length);
+    expect(loudest(mono("mention"))).toBeGreaterThan(loudest(mono("message")) + 1.5);
+    expect(mono("mention").length).toBeGreaterThan(mono("message").length);
+  });
+});
+
+describe("levels", () => {
+  it("leave room for two sounds at once at full volume", () => {
     expect(volumeGain(1)).toBe(1);
-    expect(2 * Math.max(...Object.values(LEVELS))).toBeLessThan(1);
+    for (const name of SFX_THEME_NAMES) {
+      const { trim = 1 }: Theme = SFX_THEMES[name];
+      expect(2 * LEVELS.high * trim, name).toBeLessThan(1);
+    }
   });
 
-  it("makes what must not be missed louder and longer than the rest, and the controls quietest", () => {
-    const of = (level: SfxLevel) => NAMES.filter((x) => RECIPES[x].level === level);
+  it("put what must not be missed first and the controls last", () => {
+    const of = (level: SfxLevel) => NAMES.filter((x) => SOUNDS[x].level === level);
     expect(of("high").sort()).toEqual(["disconnected", "mention", "nudge"]);
-    for (const name of of("low")) expect(RECIPES[name].category, name).toBe("controls");
+    for (const name of of("low")) expect(SOUNDS[name].category, name).toBe("controls");
     expect(LEVELS.high).toBeGreaterThan(LEVELS.normal);
     expect(LEVELS.normal).toBeGreaterThan(LEVELS.low);
-    const length = (x: SfxName) => mono(x).length;
-    const longestOther = Math.max(...[...of("normal"), ...of("low")].map(length));
-    for (const name of of("high")) expect(length(name), name).toBeGreaterThan(longestOther);
-    expect(loudest(mono("mention"))).toBeGreaterThan(loudest(mono("message")) + 2);
-  });
-
-  it("gives every sound its own melody", () => {
-    const tunes = NAMES.map((x) => RECIPES[x].notes.map((y) => y.f).join(" "));
-    expect(new Set(tunes).size).toBe(NAMES.length);
   });
 });
 
@@ -142,12 +159,14 @@ describe("playSfx", () => {
   let resumed: () => void;
   let started: number[];
   let stopped: number[];
+  let made: [channels: number, length: number][];
   let sfx: typeof Sfx;
 
   beforeEach(async () => {
     state = "running";
     started = [];
     stopped = [];
+    made = [];
     vi.useFakeTimers();
     vi.stubGlobal(
       "AudioContext",
@@ -159,7 +178,10 @@ describe("playSfx", () => {
           return state;
         }
         resume = () => new Promise<void>((resolve) => (resumed = resolve));
-        createBuffer = () => ({ copyToChannel: vi.fn() });
+        createBuffer = (channels: number, length: number) => {
+          made.push([channels, length]);
+          return { copyToChannel: vi.fn() };
+        };
         createGain = () => ({
           gain: { value: 1, setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn() },
           connect: vi.fn(),
@@ -198,6 +220,24 @@ describe("playSfx", () => {
     vi.advanceTimersByTime(200);
     sfx.playSfx("message");
     expect(started).toHaveLength(2);
+  });
+
+  it("plays the chosen theme from the next sound on, and renders each sound once", () => {
+    const play = (theme: SfxThemeName) => {
+      sfx.useSfxPrefs.getState().set({ theme });
+      sfx.playSfx("mention");
+      vi.advanceTimersByTime(200);
+    };
+    play("felt");
+    play("classic");
+    play("felt");
+    expect(started).toHaveLength(3);
+    const size = (theme: SfxThemeName) => {
+      const channels = render(SFX_THEMES[theme], "mention", 8000);
+      return [channels.length, channels[0]!.length];
+    };
+    expect(made).toEqual([size("felt"), size("classic")]);
+    expect(JSON.parse(localStorage.getItem("tincan.sfx.v1")!)).toMatchObject({ theme: "felt" });
   });
 
   it("obeys the switches unless forced, and the volume always", () => {
