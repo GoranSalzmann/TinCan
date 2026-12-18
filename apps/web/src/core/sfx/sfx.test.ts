@@ -68,12 +68,13 @@ describe("sfx preferences", () => {
 });
 
 describe("the sounds themselves", () => {
-  it.each(NAMES)("%s is loud enough to notice next to a voice, and short", (name) => {
+  it.each(NAMES)("%s is loud enough to notice next to a voice, and not too long", (name) => {
     const samples = mono(name);
     // A normal voice in a call is around -23 dBFS. The sounds before 2026-12 measured -40 to -45 here.
     expect(loudest(samples)).toBeGreaterThan(-30);
     expect(loudest(above1k(samples))).toBeGreaterThan(-36);
-    expect(samples.length / RATE).toBeLessThan(1.4);
+    // Including the room fading away. The answer to the person's own click must stay crisp.
+    expect(samples.length / RATE).toBeLessThan(RECIPES[name].category === "controls" ? 1 : 2.3);
   });
 
   it.each(NAMES)("%s peaks at its level and starts and ends without a click", (name) => {
