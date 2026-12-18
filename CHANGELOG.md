@@ -8,7 +8,7 @@ The release workflow copies the section for the tagged version into the GitHub R
 
 ### Changed
 
-- **New interface sounds, much easier to notice**, also on laptop speakers and while people are talking. They now sound like a rather lively tin-can telephone: a can that bounces for messages, a twanging string for people joining and leaving, lids and knocks for mute and deafen, a clanking can for nudges, errors and lost connections. Mentions, nudges and lost connections stand out most, your own clicks least. Your switches and volume setting are kept, but the same setting now plays louder: if you had turned the volume up to make up for the quiet sounds, you may want to turn it down (Settings → Notifications → Sounds). Push-to-talk cues now follow that volume too.
+- **New interface sounds, much easier to notice**, also on laptop speakers and while people are talking. They are warm and clear, like a soft mallet on glass and wood, in stereo, and each kind has its own short melody. Mentions, nudges and lost connections stand out most, your own clicks least. Your switches and volume setting are kept, but the same setting now plays louder: if you had turned the volume up to make up for the quiet sounds, you may want to turn it down (Settings → Notifications → Sounds). Push-to-talk cues now follow that volume too.
 - **During a call, interface sounds play on the output device chosen in the voice settings**, like the call itself. Outside a call they still use the system default. Browsers that cannot choose an output keep using the system default.
 
 ## [2.1.1] - 2026-12-18

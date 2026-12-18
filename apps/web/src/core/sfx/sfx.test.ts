@@ -15,6 +15,12 @@ import {
 
 const RATE = 48_000;
 const NAMES = Object.keys(RECIPES) as SfxName[];
+/** What both ears get together, and a laptop with its speakers side by side plays. */
+function mono(name: SfxName, rate = RATE): Float32Array {
+  const [left, right] = renderSfx(name, rate);
+  return left!.map((x, i) => (x + right![i]!) / 2);
+}
+const peakOf = (samples: Float32Array) => samples.reduce((m, x) => Math.max(m, Math.abs(x)), 0);
 const dB = (x: number) => 20 * Math.log10(x);
 
 /** RMS of the loudest 100 ms (or of the whole sound when it is shorter), in dBFS at the default volume. */
@@ -63,23 +69,33 @@ describe("sfx preferences", () => {
 
 describe("the sounds themselves", () => {
   it.each(NAMES)("%s is loud enough to notice next to a voice, and short", (name) => {
-    const samples = renderSfx(name, RATE);
+    const samples = mono(name);
     // A normal voice in a call is around -23 dBFS. The sounds before 2026-12 measured -40 to -45 here.
     expect(loudest(samples)).toBeGreaterThan(-30);
     expect(loudest(above1k(samples))).toBeGreaterThan(-36);
-    expect(samples.length / RATE).toBeLessThan(1.15);
+    expect(samples.length / RATE).toBeLessThan(1.4);
   });
 
   it.each(NAMES)("%s peaks at its level and starts and ends without a click", (name) => {
-    const samples = renderSfx(name, RATE);
-    const peak = samples.reduce((m, x) => Math.max(m, Math.abs(x)), 0);
-    expect(peak).toBeCloseTo(LEVELS[RECIPES[name].level], 5);
-    expect(Math.abs(samples[0]!)).toBeLessThan(0.001);
-    expect(Math.abs(samples.at(-1)!)).toBeLessThan(0.001);
+    const channels = renderSfx(name, RATE);
+    expect(channels).toHaveLength(2);
+    expect(Math.max(...channels.map(peakOf))).toBeCloseTo(LEVELS[RECIPES[name].level], 5);
+    for (const samples of channels) {
+      expect(Math.abs(samples[0]!)).toBeLessThan(0.001);
+      expect(Math.abs(samples.at(-1)!)).toBeLessThan(0.001);
+    }
   });
 
-  it.each(NAMES)("%s dies away like something struck instead of holding a tone", (name) => {
-    const samples = renderSfx(name, RATE);
+  it.each(NAMES)("%s is wider than mono but loses next to nothing on a single speaker", (name) => {
+    const [left, right] = renderSfx(name, RATE);
+    const energy = (x: Float32Array) => x.reduce((sum, v) => sum + v * v, 0);
+    const kept = energy(mono(name)) / ((energy(left!) + energy(right!)) / 2);
+    expect(kept).toBeLessThan(0.9999);
+    expect(kept).toBeGreaterThan(0.8);
+  });
+
+  it.each(NAMES)("%s dies away instead of holding a tone", (name) => {
+    const samples = mono(name);
     const last = RECIPES[name].notes.at(-1)!;
     const rms = (from: number, to: number) => {
       const part = samples.slice(Math.round(from * RATE), Math.round(to * RATE));
@@ -92,7 +108,7 @@ describe("the sounds themselves", () => {
   it("is the same on every play, and stays in range at the low rate of a headset in call mode", () => {
     for (const name of NAMES) {
       expect(renderSfx(name, 16_000)).toEqual(renderSfx(name, 16_000));
-      const peak = renderSfx(name, 16_000).reduce((m, x) => Math.max(m, Math.abs(x)), 0);
+      const peak = Math.max(...renderSfx(name, 16_000).map(peakOf));
       expect(peak, name).toBeCloseTo(LEVELS[RECIPES[name].level], 5);
     }
   });
@@ -108,10 +124,10 @@ describe("the sounds themselves", () => {
     for (const name of of("low")) expect(RECIPES[name].category, name).toBe("controls");
     expect(LEVELS.high).toBeGreaterThan(LEVELS.normal);
     expect(LEVELS.normal).toBeGreaterThan(LEVELS.low);
-    const length = (x: SfxName) => renderSfx(x, RATE).length;
+    const length = (x: SfxName) => mono(x).length;
     const longestOther = Math.max(...[...of("normal"), ...of("low")].map(length));
     for (const name of of("high")) expect(length(name), name).toBeGreaterThan(longestOther);
-    expect(loudest(renderSfx("mention", RATE))).toBeGreaterThan(loudest(renderSfx("message", RATE)) + 2);
+    expect(loudest(mono("mention"))).toBeGreaterThan(loudest(mono("message")) + 2);
   });
 
   it("gives every sound its own melody", () => {

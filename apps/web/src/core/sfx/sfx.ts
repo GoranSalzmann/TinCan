@@ -2,7 +2,7 @@
 import { create } from "zustand";
 
 /**
- * Interface sounds. Every sound is synthesised from a few short notes on modelled objects, so there are no asset files to ship, license
+ * Interface sounds. Every sound is synthesised from a few short notes, so there are no asset files to ship, license
  * or cache. Sounds are grouped in categories the person can switch off one by one; the choice stays in
  * this browser (localStorage), like the device ids, because what is pleasant depends on the room and the headset.
  */
@@ -35,68 +35,82 @@ export type SfxName =
 export const LEVELS = { high: 0.45, normal: 0.34, low: 0.3 } as const;
 export type SfxLevel = keyof typeof LEVELS;
 
-/** One way an object rings: its pitch relative to the note, its strength, and how long it lasts relative to the note. */
+/** One overtone: its pitch relative to the note, its strength, and how long it rings relative to the note. */
 type Mode = readonly [ratio: number, amp: number, ring: number];
 
 interface Voice {
   modes: readonly Mode[];
-  /** Strength of the burst of noise at the moment of contact: the nail on the tin, the finger on the string. */
-  strike: number;
+  /** Seconds until a note is fully there. A few soft milliseconds are the difference between felt and plastic. */
+  attack: number;
+  /** Strength of the soft noise of the touch itself. */
+  touch: number;
 }
 
 /**
- * What the sounds are made of: a tin-can telephone. Each voice is a small physical model (an object struck once, whose
- * modes ring and die away at their own speed), because steady, evenly spaced overtones are what makes a synthesiser
- * beep. The modes also put energy between 1 and 4 kHz, where laptop speakers are strong and speech leaves room.
+ * One instrument in four registers: a felt mallet on glass and wood. The overtones are in tune and the high ones fade
+ * first, so a note opens bright and settles warm. That brightness sits between 1 and 4 kHz, where laptop speakers are
+ * strong and speech leaves room.
  */
 const VOICES = {
-  /** A clean hit on the rim of a can: messages. */
-  tin: {
+  /** Clear and open: messages. */
+  glass: {
     modes: [
       [1, 1, 1],
-      [2.01, 0.5, 0.7],
-      [2.76, 0.3, 0.45],
-      [4.07, 0.2, 0.3],
-      [5.4, 0.15, 0.2],
+      [2, 0.35, 0.65],
+      [3, 0.14, 0.4],
+      [4, 0.12, 0.25],
     ],
-    strike: 0.3,
+    attack: 0.004,
+    touch: 0.04,
   },
-  /** The string between the cans, plucked a fifth along its length: people and calls. */
-  string: {
-    modes: [1, 2, 3, 4, 6, 7, 8, 9].map((k): Mode => {
-      return [
-        k * Math.sqrt(1 + 0.0004 * k * k),
-        Math.abs(Math.sin((k * Math.PI) / 5)) / k ** 0.8,
-        1 / (1 + 0.12 * k),
-      ];
-    }),
-    strike: 0.2,
-  },
-  /** A knuckle on the bottom of the can, hollow and dry: the controls. */
-  knock: {
+  /** Round and warm: people and calls. */
+  wood: {
     modes: [
-      [1, 1, 1.5],
-      [1.59, 0.6, 1],
-      [2.14, 0.5, 0.8],
-      [2.92, 0.4, 0.6],
-      [4.15, 0.2, 0.4],
+      [1, 1, 1],
+      [2, 0.5, 0.8],
+      [3, 0.16, 0.45],
+      [4, 0.28, 0.3],
     ],
-    strike: 0.35,
+    attack: 0.007,
+    touch: 0.04,
   },
-  /** A can that gets shaken; the two lowest modes are almost equal and beat against each other: alerts. */
-  clank: {
+  /** Short and tactile, like a well-made switch: the controls. */
+  touch: {
     modes: [
-      [1, 0.8, 1],
-      [1.012, 0.6, 1],
-      [2, 0.7, 0.8],
-      [2.71, 0.7, 0.7],
-      [3.76, 0.5, 0.5],
-      [5.18, 0.3, 0.35],
+      [1, 1, 1],
+      [2, 0.65, 0.8],
+      [4, 0.4, 0.45],
     ],
-    strike: 0.5,
+    attack: 0.003,
+    touch: 0.12,
+  },
+  /** Fuller, with more of the middle overtones: alerts. */
+  brass: {
+    modes: [
+      [1, 1, 1],
+      [2, 0.7, 0.9],
+      [3, 0.45, 0.7],
+      [4, 0.28, 0.5],
+      [5, 0.12, 0.35],
+    ],
+    attack: 0.006,
+    touch: 0.04,
   },
 } as const satisfies Record<string, Voice>;
 export type SfxVoice = keyof typeof VOICES;
+
+/** Every sound takes its notes from one key, D, so two that meet still sound like they belong together. */
+const PITCH = {
+  A4: 440,
+  D5: 587.33,
+  E5: 659.26,
+  F5: 698.46,
+  A5: 880,
+  B5: 987.77,
+  D6: 1174.66,
+  Fs6: 1479.98,
+  A6: 1760,
+} as const;
 
 interface Note {
   /** Frequency in Hz. */
@@ -105,12 +119,8 @@ interface Note {
   at: number;
   /** Length in seconds, until it has died away. */
   dur: number;
-  /** How hard it is hit, 0…1. */
+  /** How hard it is played, 0…1. */
   hit: number;
-  /** Semitones away from `f` where the note starts before it swoops in: negative comes from below, positive from above. */
-  slide: number;
-  /** Semitones the pitch swings around `f`, like a spring. */
-  wobble: number;
 }
 
 interface Recipe {
@@ -120,179 +130,134 @@ interface Recipe {
   notes: readonly Note[];
 }
 
-const n = (f: number, at: number, dur: number, hit = 1, slide = 0, wobble = 0): Note => ({
-  f,
+const n = (pitch: keyof typeof PITCH, at: number, dur: number, hit = 1): Note => ({
+  f: PITCH[pitch],
   at,
   dur,
   hit,
-  slide,
-  wobble,
 });
 
-/** A dropped can: each hit comes sooner than the last and is softer. The gaps and the strength shrink by `shrink`. */
-const bounce = (f: number, at: number, gap: number, count: number, hit: number, shrink = 0.72): Note[] =>
-  Array.from({ length: count }, (_, i) =>
-    n(f, at + (gap * (1 - shrink ** i)) / (1 - shrink), 0.12, hit * shrink ** i),
-  );
-
-/** A drum roll that gets faster and louder. */
-const roll = (f: number, at: number, length: number, count: number): Note[] =>
-  Array.from({ length: count }, (_, i) =>
-    n(f, at + length * (i / count) ** 0.7, 0.1, 0.45 + (0.45 * i) / count),
-  );
-
 /**
- * Rising means "on / arrived", falling means "off / gone". Voice, register and rhythm tell the families apart; a mention
- * is the message call twice, the second time higher.
+ * Few notes, clean intervals. Rising means "on / arrived", falling means "off / gone"; the interval, the register and the
+ * voice tell the sounds apart.
  */
 export const RECIPES: Record<SfxName, Recipe> = {
-  // Two flicks at the can, and it bounces to rest.
   message: {
     category: "messages",
     level: "normal",
-    voice: "tin",
-    notes: [n(1047, 0, 0.25, 0.8, -4), n(1568, 0.09, 0.45, 1, -5), ...bounce(1568, 0.25, 0.1, 4, 0.5)],
+    voice: "glass",
+    notes: [n("D6", 0, 0.4, 0.8), n("A6", 0.09, 0.6)],
   },
+  // The message opened up into a full chord.
   mention: {
     category: "messages",
     level: "high",
-    voice: "tin",
-    notes: [
-      n(1047, 0, 0.25, 0.85, -5),
-      n(1568, 0.09, 0.35, 0.9, -7),
-      ...bounce(1568, 0.22, 0.07, 3, 0.5),
-      n(1568, 0.4, 0.25, 0.9, -5),
-      n(2093, 0.49, 0.6, 1, -9, 0.7),
-    ],
+    voice: "glass",
+    notes: [n("D6", 0, 0.35, 0.8), n("Fs6", 0.1, 0.35, 0.85), n("A6", 0.2, 0.85), n("D5", 0.2, 0.85, 0.25)],
   },
-  // The line is picked up: a strum that springs tight, and one that goes slack to hang up.
   voiceJoin: {
     category: "voice",
     level: "normal",
-    voice: "string",
-    notes: [
-      n(523, 0, 0.4, 0.8, -3),
-      n(659, 0.06, 0.4, 0.85, -3),
-      n(784, 0.12, 0.4, 0.9, -3),
-      n(1047, 0.2, 0.65, 1, -12, 0.8),
-    ],
+    voice: "wood",
+    notes: [n("D5", 0, 0.5, 0.8), n("A5", 0.1, 0.5, 0.9), n("D6", 0.2, 0.6)],
   },
   voiceLeave: {
     category: "voice",
     level: "normal",
-    voice: "string",
-    notes: [
-      n(1047, 0, 0.35, 0.9),
-      n(784, 0.06, 0.35, 0.9, 3),
-      n(659, 0.12, 0.35, 0.9, 3),
-      n(392, 0.2, 0.65, 1, 14, 0.8),
-    ],
+    voice: "wood",
+    notes: [n("D6", 0, 0.4, 0.9), n("A5", 0.1, 0.5, 0.9), n("D5", 0.2, 0.6)],
   },
-  // Someone twangs the string on their way in, or lets go of it.
   peerJoin: {
     category: "voice",
     level: "normal",
-    voice: "string",
-    notes: [n(587, 0, 0.25, 0.8, -5), n(880, 0.11, 0.6, 1, -9, 0.9)],
+    voice: "wood",
+    notes: [n("A5", 0, 0.35, 0.8), n("D6", 0.11, 0.55)],
   },
   peerLeave: {
     category: "voice",
     level: "normal",
-    voice: "string",
-    notes: [n(880, 0, 0.25, 0.8, 3), n(494, 0.11, 0.6, 1, 12, 0.9)],
+    voice: "wood",
+    notes: [n("D6", 0, 0.35, 0.8), n("A5", 0.11, 0.55)],
   },
-  // A lid clapped on with a short rattle, a lid popped off.
   muteOn: {
     category: "controls",
     level: "low",
-    voice: "knock",
-    notes: [n(988, 0, 0.1, 0.7), n(523, 0.06, 0.2, 1, 8), ...bounce(740, 0.13, 0.04, 2, 0.35)],
+    voice: "touch",
+    notes: [n("A5", 0, 0.14, 0.8), n("E5", 0.07, 0.24)],
   },
   muteOff: {
     category: "controls",
     level: "low",
-    voice: "knock",
-    notes: [n(523, 0, 0.1, 0.8), n(1109, 0.06, 0.24, 1, -12)],
+    voice: "touch",
+    notes: [n("E5", 0, 0.14, 0.8), n("A5", 0.07, 0.24)],
   },
-  // The can goes over your head, and comes off again.
   deafenOn: {
     category: "controls",
     level: "low",
-    voice: "knock",
-    notes: [n(784, 0, 0.12, 0.8, 4), n(587, 0.08, 0.12, 0.9, 4), n(349, 0.16, 0.34, 1, 14, 0.5)],
+    voice: "touch",
+    notes: [n("A5", 0, 0.14, 0.8), n("E5", 0.08, 0.14, 0.9), n("A4", 0.16, 0.32)],
   },
   deafenOff: {
     category: "controls",
     level: "low",
-    voice: "knock",
-    notes: [n(440, 0, 0.12, 0.8, -4), n(587, 0.08, 0.12, 0.9, -4), n(988, 0.16, 0.34, 1, -14, 0.5)],
+    voice: "touch",
+    notes: [n("A4", 0, 0.14, 0.8), n("E5", 0.08, 0.14, 0.9), n("A5", 0.16, 0.32)],
   },
-  // Drum roll, curtain up; curtain down, and the can tumbles away.
+  // A whole octave: the curtain opens, the curtain closes.
   shareStart: {
     category: "controls",
     level: "low",
-    voice: "knock",
-    notes: [...roll(698, 0, 0.26, 6), n(1047, 0.29, 0.34, 1, -7)],
+    voice: "touch",
+    notes: [n("D5", 0, 0.25, 0.8), n("D6", 0.12, 0.45)],
   },
   shareStop: {
     category: "controls",
     level: "low",
-    voice: "knock",
-    notes: [n(1047, 0, 0.3, 1, 7), ...bounce(698, 0.12, 0.13, 6, 0.9)],
+    voice: "touch",
+    notes: [n("D6", 0, 0.25, 0.8), n("D5", 0.12, 0.45)],
   },
-  // Push to talk fires on every key press, so these are single pops. Their own switch is in the voice settings.
-  pttOpen: { category: "controls", level: "low", voice: "knock", notes: [n(1175, 0, 0.14, 1, -9)] },
-  pttClose: { category: "controls", level: "low", voice: "knock", notes: [n(740, 0, 0.16, 1, 9)] },
-  // The string snaps and the can falls down the stairs.
+  // Push to talk fires on every key press, so these are single touches. Their own switch is in the voice settings.
+  pttOpen: { category: "controls", level: "low", voice: "touch", notes: [n("D6", 0, 0.16)] },
+  pttClose: { category: "controls", level: "low", voice: "touch", notes: [n("A5", 0, 0.16)] },
+  // The call's own notes, turned to minor.
   disconnected: {
     category: "alerts",
     level: "high",
-    voice: "clank",
-    notes: [
-      n(988, 0, 0.3, 1, 5, 0.6),
-      n(740, 0.18, 0.3, 0.95, 5, 0.6),
-      n(554, 0.34, 0.3, 0.95, 5, 0.6),
-      n(330, 0.5, 0.58, 1, 17, 1.2),
-    ],
+    voice: "brass",
+    notes: [n("A5", 0, 0.4, 0.9), n("F5", 0.17, 0.4, 0.95), n("D5", 0.34, 0.75)],
   },
-  // Impatient raps on your can, and it springs back.
+  // Two polite knocks and an answer.
   nudge: {
     category: "alerts",
     level: "high",
-    voice: "clank",
-    notes: [...roll(988, 0, 0.36, 6), n(1319, 0.4, 0.7, 1, -12, 1.5)],
+    voice: "brass",
+    notes: [n("B5", 0, 0.2, 0.85), n("B5", 0.14, 0.2, 0.85), n("Fs6", 0.28, 0.8)],
   },
-  // A dull clunk, and a wonky one.
   error: {
     category: "alerts",
     level: "normal",
-    voice: "clank",
-    notes: [n(466, 0, 0.2, 0.9, 4), n(311, 0.13, 0.5, 1, 9, 1.2)],
+    voice: "brass",
+    notes: [n("F5", 0, 0.2, 0.85), n("E5", 0.14, 0.45)],
   },
 };
 
-const ATTACK_S = 0.0015;
-const FADE_S = 0.01;
-/** A slide has covered two thirds of its way after this share of the note, while the note is still loud. */
-const SLIDE = 0.12;
-const WOBBLE_HZ = 11;
-/** The pitch is recalculated every so many samples; finer steps cannot be heard. */
-const PITCH_STEP = 32;
-/** The contact noise is over after about three of these. */
-const STRIKE_S = 0.004;
-/** The walls of the can throw each sound back a few times, quieter each time: [delay in seconds, strength]. */
-const REFLECTIONS = [
-  [0.011, 0.22],
-  [0.019, 0.16],
-  [0.031, 0.1],
-  [0.047, 0.06],
-] as const;
-const TAIL_S = 0.047;
-/** Soft saturation. It rounds the sharp peak of the strike, so the ringing after it can be louder at the same peak. */
-const DRIVE = 2;
+const RELEASE_S = 0.02;
+const TOUCH_S = 0.006;
+/** Soft saturation: a little warmth, and it rounds the loudest instant so the note itself can be fuller. */
+const DRIVE = 1.4;
 
-/** The can itself favours the octave around 1.8 kHz, whatever is struck or plucked: one body for every sound. */
-const body = (f: number): number => 1 + 1.3 * Math.exp(-((Math.log2(f / 1800) / 0.7) ** 2));
+/** How much of the room is heard, and the time after the last note in which it fades. */
+const ROOM = 0.5;
+const TAIL_S = 0.3;
+/** Echo paths of the room in seconds, different for each ear. Not multiples of each other, so no pitch of its own. */
+const ECHOES = [
+  [0.0297, 0.0371, 0.0411, 0.0437],
+  [0.0309, 0.0353, 0.0397, 0.0451],
+] as const;
+const DIFFUSION_S = [0.005, 0.0017] as const;
+
+/** A gentle lift around 2 kHz, where a sound is noticed first. */
+const presence = (f: number): number => 1 + 0.8 * Math.exp(-((Math.log2(f / 2000) / 0.8) ** 2));
 
 /** Noise that is the same on every render, so a sound never changes between plays. */
 function noise(seed: number): () => number {
@@ -306,60 +271,81 @@ function noise(seed: number): () => number {
 function addNote(out: Float32Array, voice: Voice, note: Note, sampleRate: number): void {
   const first = Math.round(note.at * sampleRate);
   const count = Math.min(Math.floor(note.dur * sampleRate), out.length - first);
-  const edge = (i: number) => Math.min(1, i / sampleRate / ATTACK_S, (count - i) / sampleRate / FADE_S);
-  // The pitch at sample i relative to the note: swooping in from the slide and swinging like a spring.
-  const pitch = (i: number): number => {
-    const t = i / sampleRate;
-    const slide = note.slide * Math.exp(-t / (note.dur * SLIDE));
-    return 2 ** ((slide + note.wobble * Math.sin(2 * Math.PI * WOBBLE_HZ * t)) / 12);
-  };
-  const highest = 2 ** ((Math.max(0, note.slide) + note.wobble) / 12);
+  const rise = voice.attack * sampleRate;
+  const release = RELEASE_S * sampleRate;
+  const smooth = (x: number) => (x >= 1 ? 1 : 0.5 - 0.5 * Math.cos(Math.PI * x));
+  const edge = (i: number) => smooth(i / rise) * smooth((count - i) / release);
   for (const [ratio, amp, ring] of voice.modes) {
     const f = note.f * ratio;
-    // Modes a low sample rate cannot hold (a headset in call mode may run at 16 kHz) would fold back as noise.
-    if (f * highest >= sampleRate / 2) continue;
+    // Overtones a low sample rate cannot hold (a headset in call mode may run at 16 kHz) would fold back as noise.
+    if (f >= sampleRate / 2) continue;
     const decay = Math.exp(-3.5 / (note.dur * ring * sampleRate));
-    let level = amp * body(f) * note.hit;
-    let step = 0;
-    let phase = 0;
+    const step = (2 * Math.PI * f) / sampleRate;
+    let level = amp * presence(f) * note.hit;
     for (let i = 0; i < count; i++) {
-      out[first + i]! += level * edge(i) * Math.sin(phase);
-      if (i % PITCH_STEP === 0) step = (2 * Math.PI * f * pitch(i)) / sampleRate;
-      phase += step;
+      out[first + i]! += level * edge(i) * Math.sin(step * i);
       level *= decay;
     }
   }
+  // The touch: noise with the top rounded off, gone in a few milliseconds.
   const next = noise(Math.round(note.f));
-  let last = 0;
-  for (let i = 0; i < Math.min(count, STRIKE_S * 5 * sampleRate); i++) {
-    const x = next();
-    // The difference of neighbours removes the rumble and leaves the click.
-    out[first + i]! +=
-      voice.strike * note.hit * edge(i) * (x - last) * Math.exp(-i / (STRIKE_S * sampleRate));
-    last = x;
+  const soften = 1 - Math.exp((-2 * Math.PI * 2500) / sampleRate);
+  let soft = 0;
+  for (let i = 0; i < Math.min(count, TOUCH_S * 6 * sampleRate); i++) {
+    soft += soften * (next() - soft);
+    out[first + i]! += voice.touch * note.hit * edge(i) * soft * Math.exp(-i / (TOUCH_S * sampleRate));
   }
 }
 
-const peakOf = (x: Float32Array): number => x.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+/** A small, dark room: four damped echoes side by side, blurred by two all-pass filters (Schroeder's reverb). */
+function room(dry: Float32Array, echoes: readonly number[], sampleRate: number): Float32Array {
+  let out = new Float32Array(dry.length);
+  const damp = 1 - Math.exp((-2 * Math.PI * 3500) / sampleRate);
+  for (const seconds of echoes) {
+    const d = Math.round(seconds * sampleRate);
+    // Each path loses 60 dB in 0.45 s, whatever its length.
+    const feedback = 10 ** ((-3 * seconds) / 0.45);
+    const line = new Float32Array(dry.length);
+    let dark = 0;
+    for (let i = 0; i < dry.length; i++) {
+      const back = i >= d ? line[i - d]! : 0;
+      dark += damp * (back - dark);
+      line[i] = dry[i]! + feedback * dark;
+      out[i]! += back / echoes.length;
+    }
+  }
+  for (const seconds of DIFFUSION_S) {
+    const d = Math.round(seconds * sampleRate);
+    const next = new Float32Array(out.length);
+    for (let i = 0; i < out.length; i++) {
+      next[i] = -0.6 * out[i]! + (i >= d ? out[i - d]! + 0.6 * next[i - d]! : 0);
+    }
+    out = next;
+  }
+  return out;
+}
+
+const peakOf = (channels: readonly Float32Array[]): number =>
+  channels.reduce((m, x) => x.reduce((k, v) => Math.max(k, Math.abs(v)), m), 0);
 
 /**
- * The samples of one sound at full volume, scaled so the loudest one is exactly its level. Plain arithmetic instead of
- * a graph of audio nodes, so the tests measure what people hear.
+ * The left and right samples of one sound at full volume, scaled so the loudest one is exactly its level. Plain
+ * arithmetic instead of a graph of audio nodes, so the tests measure what people hear.
  */
-export function renderSfx(name: SfxName, sampleRate: number): Float32Array<ArrayBuffer> {
+export function renderSfx(name: SfxName, sampleRate: number): Float32Array<ArrayBuffer>[] {
   const { notes, voice, level } = RECIPES[name];
-  const length = Math.max(...notes.map((x) => x.at + x.dur)) + TAIL_S;
-  const dry = new Float32Array(Math.ceil(length * sampleRate) + 1);
+  const length = Math.ceil((Math.max(...notes.map((x) => x.at + x.dur)) + TAIL_S) * sampleRate);
+  const fade = 0.15 * sampleRate;
+  // The notes stay in the middle and only the room differs between the ears: wide on headphones, intact on one speaker.
+  const dry = new Float32Array(length);
   for (const note of notes) addNote(dry, VOICES[voice], note, sampleRate);
-  const wet = dry.slice();
-  for (const [delay, strength] of REFLECTIONS) {
-    const d = Math.round(delay * sampleRate);
-    for (let i = d; i < wet.length; i++) wet[i]! += strength * dry[i - d]!;
-  }
-  const loudest = peakOf(wet);
-  const shaped = wet.map((x) => Math.tanh((DRIVE * x) / loudest));
-  const peak = peakOf(shaped);
-  return shaped.map((x) => (x * LEVELS[level]) / peak);
+  const channels = ECHOES.map((echoes) => {
+    const wet = room(dry, echoes, sampleRate);
+    return dry.map((x, i) => (x + ROOM * wet[i]!) * Math.min(1, (length - 1 - i) / fade));
+  });
+  const loudest = peakOf(channels);
+  const scale = LEVELS[level] / Math.tanh(DRIVE);
+  return channels.map((c) => c.map((x) => scale * Math.tanh((DRIVE * x) / loudest)));
 }
 
 /** Gain for a volume setting 0…1. Follows perceived loudness better than a line, without making the lower half useless. */
@@ -487,9 +473,10 @@ async function route(c: RoutableContext, sink: string): Promise<void> {
 function start(c: AudioContext, name: SfxName, volume: number): void {
   let buffer = buffers.get(name);
   if (!buffer) {
-    const samples = renderSfx(name, c.sampleRate);
-    buffer = c.createBuffer(1, samples.length, c.sampleRate);
-    buffer.copyToChannel(samples, 0);
+    const channels = renderSfx(name, c.sampleRate);
+    const made = c.createBuffer(channels.length, channels[0]!.length, c.sampleRate);
+    channels.forEach((samples, i) => made.copyToChannel(samples, i));
+    buffer = made;
     buffers.set(name, buffer);
   }
   // A repeat replaces the one still running, and a third sound replaces the oldest; the new one waits for the fade.
