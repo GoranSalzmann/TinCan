@@ -107,8 +107,10 @@ interface Note {
   dur: number;
   /** How hard it is hit, 0…1. */
   hit: number;
-  /** Semitones the pitch drifts over the note, like a string pulled tight or going slack. */
-  bend: number;
+  /** Semitones away from `f` where the note starts before it swoops in: negative comes from below, positive from above. */
+  slide: number;
+  /** Semitones the pitch swings around `f`, like a spring. */
+  wobble: number;
 }
 
 interface Recipe {
@@ -118,117 +120,164 @@ interface Recipe {
   notes: readonly Note[];
 }
 
-const n = (f: number, at: number, dur: number, hit = 1, bend = 0): Note => ({ f, at, dur, hit, bend });
+const n = (f: number, at: number, dur: number, hit = 1, slide = 0, wobble = 0): Note => ({
+  f,
+  at,
+  dur,
+  hit,
+  slide,
+  wobble,
+});
+
+/** A dropped can: each hit comes sooner than the last and is softer. The gaps and the strength shrink by `shrink`. */
+const bounce = (f: number, at: number, gap: number, count: number, hit: number, shrink = 0.72): Note[] =>
+  Array.from({ length: count }, (_, i) =>
+    n(f, at + (gap * (1 - shrink ** i)) / (1 - shrink), 0.12, hit * shrink ** i),
+  );
+
+/** A drum roll that gets faster and louder. */
+const roll = (f: number, at: number, length: number, count: number): Note[] =>
+  Array.from({ length: count }, (_, i) =>
+    n(f, at + length * (i / count) ** 0.7, 0.1, 0.45 + (0.45 * i) / count),
+  );
 
 /**
  * Rising means "on / arrived", falling means "off / gone". Voice, register and rhythm tell the families apart; a mention
  * is the message call twice, the second time higher.
  */
 export const RECIPES: Record<SfxName, Recipe> = {
-  // Two taps on the rim.
+  // Two flicks at the can, and it bounces to rest.
   message: {
     category: "messages",
     level: "normal",
     voice: "tin",
-    notes: [n(1047, 0, 0.3, 0.75), n(1568, 0.1, 0.5)],
+    notes: [n(1047, 0, 0.25, 0.8, -4), n(1568, 0.09, 0.45, 1, -5), ...bounce(1568, 0.25, 0.1, 4, 0.5)],
   },
   mention: {
     category: "messages",
     level: "high",
     voice: "tin",
-    notes: [n(1047, 0, 0.3, 0.8), n(1568, 0.1, 0.45, 0.9), n(1568, 0.34, 0.3, 0.85), n(2093, 0.44, 0.6)],
+    notes: [
+      n(1047, 0, 0.25, 0.85, -5),
+      n(1568, 0.09, 0.35, 0.9, -7),
+      ...bounce(1568, 0.22, 0.07, 3, 0.5),
+      n(1568, 0.4, 0.25, 0.9, -5),
+      n(2093, 0.49, 0.6, 1, -9, 0.7),
+    ],
   },
-  // The line is picked up: a strum upwards, and downwards to hang up.
+  // The line is picked up: a strum that springs tight, and one that goes slack to hang up.
   voiceJoin: {
     category: "voice",
     level: "normal",
     voice: "string",
-    notes: [n(523, 0, 0.4, 0.8), n(659, 0.08, 0.4, 0.85), n(784, 0.16, 0.4, 0.9), n(1047, 0.26, 0.55)],
+    notes: [
+      n(523, 0, 0.4, 0.8, -3),
+      n(659, 0.06, 0.4, 0.85, -3),
+      n(784, 0.12, 0.4, 0.9, -3),
+      n(1047, 0.2, 0.65, 1, -12, 0.8),
+    ],
   },
   voiceLeave: {
     category: "voice",
     level: "normal",
     voice: "string",
-    notes: [n(1047, 0, 0.4), n(784, 0.08, 0.4, 0.9), n(659, 0.16, 0.4, 0.9), n(523, 0.26, 0.55, 1, -0.6)],
+    notes: [
+      n(1047, 0, 0.35, 0.9),
+      n(784, 0.06, 0.35, 0.9, 3),
+      n(659, 0.12, 0.35, 0.9, 3),
+      n(392, 0.2, 0.65, 1, 14, 0.8),
+    ],
   },
-  // Someone tugs at the string: it tightens, or goes slack.
+  // Someone twangs the string on their way in, or lets go of it.
   peerJoin: {
     category: "voice",
     level: "normal",
     voice: "string",
-    notes: [n(587, 0, 0.3, 0.8), n(880, 0.13, 0.5, 1, 0.5)],
+    notes: [n(587, 0, 0.25, 0.8, -5), n(880, 0.11, 0.6, 1, -9, 0.9)],
   },
   peerLeave: {
     category: "voice",
     level: "normal",
     voice: "string",
-    notes: [n(880, 0, 0.3, 0.8), n(587, 0.13, 0.5, 1, -1)],
+    notes: [n(880, 0, 0.25, 0.8, 3), n(494, 0.11, 0.6, 1, 12, 0.9)],
   },
-  // A lid going on, a lid coming off.
+  // A lid clapped on with a short rattle, a lid popped off.
   muteOn: {
     category: "controls",
     level: "low",
     voice: "knock",
-    notes: [n(988, 0, 0.12, 0.8), n(622, 0.075, 0.2, 1, -1.5)],
+    notes: [n(988, 0, 0.1, 0.7), n(523, 0.06, 0.2, 1, 8), ...bounce(740, 0.13, 0.04, 2, 0.35)],
   },
   muteOff: {
     category: "controls",
     level: "low",
     voice: "knock",
-    notes: [n(622, 0, 0.12, 0.8), n(988, 0.075, 0.2, 1, 1.5)],
+    notes: [n(523, 0, 0.1, 0.8), n(1109, 0.06, 0.24, 1, -12)],
   },
+  // The can goes over your head, and comes off again.
   deafenOn: {
     category: "controls",
     level: "low",
     voice: "knock",
-    notes: [n(784, 0, 0.12, 0.8), n(587, 0.085, 0.12, 0.9), n(440, 0.17, 0.28, 1, -2)],
+    notes: [n(784, 0, 0.12, 0.8, 4), n(587, 0.08, 0.12, 0.9, 4), n(349, 0.16, 0.34, 1, 14, 0.5)],
   },
   deafenOff: {
     category: "controls",
     level: "low",
     voice: "knock",
-    notes: [n(440, 0, 0.12, 0.8), n(587, 0.085, 0.12, 0.9), n(784, 0.17, 0.28, 1, 2)],
+    notes: [n(440, 0, 0.12, 0.8, -4), n(587, 0.08, 0.12, 0.9, -4), n(988, 0.16, 0.34, 1, -14, 0.5)],
   },
+  // Drum roll, curtain up; curtain down, and the can tumbles away.
   shareStart: {
     category: "controls",
     level: "low",
     voice: "knock",
-    notes: [n(698, 0, 0.12, 0.8), n(698, 0.12, 0.12, 0.8), n(1047, 0.24, 0.3)],
+    notes: [...roll(698, 0, 0.26, 6), n(1047, 0.29, 0.34, 1, -7)],
   },
   shareStop: {
     category: "controls",
     level: "low",
     voice: "knock",
-    notes: [n(1047, 0, 0.12, 0.8), n(1047, 0.12, 0.12, 0.8), n(698, 0.24, 0.3)],
+    notes: [n(1047, 0, 0.3, 1, 7), ...bounce(698, 0.12, 0.13, 6, 0.9)],
   },
-  // Push to talk fires on every key press, so these are single ticks. Their own switch is in the voice settings.
-  pttOpen: { category: "controls", level: "low", voice: "knock", notes: [n(1175, 0, 0.14, 1, 1)] },
-  pttClose: { category: "controls", level: "low", voice: "knock", notes: [n(831, 0, 0.16, 1, -1)] },
-  // The string is cut: three clanks, the last one sagging.
+  // Push to talk fires on every key press, so these are single pops. Their own switch is in the voice settings.
+  pttOpen: { category: "controls", level: "low", voice: "knock", notes: [n(1175, 0, 0.14, 1, -9)] },
+  pttClose: { category: "controls", level: "low", voice: "knock", notes: [n(740, 0, 0.16, 1, 9)] },
+  // The string snaps and the can falls down the stairs.
   disconnected: {
     category: "alerts",
     level: "high",
     voice: "clank",
-    notes: [n(880, 0, 0.35, 0.9), n(659, 0.19, 0.35, 0.95), n(494, 0.38, 0.65, 1, -3)],
+    notes: [
+      n(988, 0, 0.3, 1, 5, 0.6),
+      n(740, 0.18, 0.3, 0.95, 5, 0.6),
+      n(554, 0.34, 0.3, 0.95, 5, 0.6),
+      n(330, 0.5, 0.58, 1, 17, 1.2),
+    ],
   },
-  // Three quick raps on your can, then it rings.
+  // Impatient raps on your can, and it springs back.
   nudge: {
     category: "alerts",
     level: "high",
     voice: "clank",
-    notes: [n(988, 0, 0.14, 0.8), n(988, 0.12, 0.14, 0.9), n(988, 0.24, 0.14), n(1319, 0.4, 0.6, 1, 0.5)],
+    notes: [...roll(988, 0, 0.36, 6), n(1319, 0.4, 0.7, 1, -12, 1.5)],
   },
-  // A dull double clunk.
+  // A dull clunk, and a wonky one.
   error: {
     category: "alerts",
     level: "normal",
     voice: "clank",
-    notes: [n(466, 0, 0.2, 0.9), n(349, 0.13, 0.42, 1, -1)],
+    notes: [n(466, 0, 0.2, 0.9, 4), n(311, 0.13, 0.5, 1, 9, 1.2)],
   },
 };
 
 const ATTACK_S = 0.0015;
 const FADE_S = 0.01;
+/** A slide has covered two thirds of its way after this share of the note, while the note is still loud. */
+const SLIDE = 0.12;
+const WOBBLE_HZ = 11;
+/** The pitch is recalculated every so many samples; finer steps cannot be heard. */
+const PITCH_STEP = 32;
 /** The contact noise is over after about three of these. */
 const STRIKE_S = 0.004;
 /** The walls of the can throw each sound back a few times, quieter each time: [delay in seconds, strength]. */
@@ -258,19 +307,25 @@ function addNote(out: Float32Array, voice: Voice, note: Note, sampleRate: number
   const first = Math.round(note.at * sampleRate);
   const count = Math.min(Math.floor(note.dur * sampleRate), out.length - first);
   const edge = (i: number) => Math.min(1, i / sampleRate / ATTACK_S, (count - i) / sampleRate / FADE_S);
-  const bend = 2 ** (note.bend / 12 / count);
+  // The pitch at sample i relative to the note: swooping in from the slide and swinging like a spring.
+  const pitch = (i: number): number => {
+    const t = i / sampleRate;
+    const slide = note.slide * Math.exp(-t / (note.dur * SLIDE));
+    return 2 ** ((slide + note.wobble * Math.sin(2 * Math.PI * WOBBLE_HZ * t)) / 12);
+  };
+  const highest = 2 ** ((Math.max(0, note.slide) + note.wobble) / 12);
   for (const [ratio, amp, ring] of voice.modes) {
     const f = note.f * ratio;
     // Modes a low sample rate cannot hold (a headset in call mode may run at 16 kHz) would fold back as noise.
-    if (f * Math.max(1, 2 ** (note.bend / 12)) >= sampleRate / 2) continue;
+    if (f * highest >= sampleRate / 2) continue;
     const decay = Math.exp(-3.5 / (note.dur * ring * sampleRate));
     let level = amp * body(f) * note.hit;
-    let step = (2 * Math.PI * f) / sampleRate;
+    let step = 0;
     let phase = 0;
     for (let i = 0; i < count; i++) {
       out[first + i]! += level * edge(i) * Math.sin(phase);
+      if (i % PITCH_STEP === 0) step = (2 * Math.PI * f * pitch(i)) / sampleRate;
       phase += step;
-      step *= bend;
       level *= decay;
     }
   }
