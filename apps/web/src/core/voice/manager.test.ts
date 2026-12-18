@@ -11,6 +11,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { publishOptionsFor, voiceManager } from "./manager.js";
 import { captureHelperAudio, HelperError } from "./audio-helper.js";
 import type * as AudioHelper from "./audio-helper.js";
+import { request } from "../api/client.js";
+import { playSfx } from "../sfx/sfx.js";
+import { createPipeline, type Pipeline } from "./pipeline.js";
+import { DEFAULT_PREFS, useAudioPrefs } from "./prefs.js";
 import { useVoice } from "./store.js";
 import type * as Video from "./video.js";
 import {
@@ -76,6 +80,10 @@ vi.mock("livekit-client", async (original) => {
   };
   return {
     ...livekit,
+    LocalAudioTrack: class {
+      mute = vi.fn(async () => undefined);
+      unmute = vi.fn(async () => undefined);
+    },
     Room: class {
       state = livekit.ConnectionState.Connected;
       engine = {};
@@ -506,4 +514,72 @@ describe("saved codec preferences in the voice manager", () => {
       expect(useVideoPrefs.getState().prefs).toMatchObject({ cameraCodec: "h264", screenCodec: "av1" });
     },
   );
+});
+
+describe("push-to-talk cues", () => {
+  const joinWith = async (pttCues: boolean) => {
+    vi.mocked(request).mockResolvedValueOnce({
+      url: "wss://voice.test",
+      token: "token",
+      publishDefaults: {
+        sources: ["microphone"],
+        audioBitrateKbps: 40,
+        video: { cameraMaxKbps: 0, screenshareMaxKbps: 0 },
+      },
+    });
+    vi.mocked(createPipeline).mockResolvedValueOnce({
+      track: {},
+      onDowngrade: vi.fn(),
+      stop: vi.fn(),
+    } as unknown as Pipeline);
+    useAudioPrefs.setState({
+      prefs: { ...DEFAULT_PREFS, transmitMode: "ptt", pttKey: "KeyF", pttReleaseDelayMs: 0, pttCues },
+    });
+    await voiceManager.join("channel");
+    vi.mocked(playSfx).mockClear();
+    window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyF" }));
+    window.dispatchEvent(new KeyboardEvent("keyup", { code: "KeyF" }));
+  };
+
+  beforeEach(() => {
+    vi.stubGlobal(
+      "AudioContext",
+      class {
+        resume = vi.fn(async () => undefined);
+        close = vi.fn(async () => undefined);
+      },
+    );
+    useVoice.getState().reset();
+  });
+
+  afterEach(async () => {
+    await voiceManager.leave({ silent: true });
+    vi.unstubAllGlobals();
+    useAudioPrefs.setState({ prefs: DEFAULT_PREFS });
+    useVoice.getState().reset();
+  });
+
+  it("plays one when the mic opens and one when it closes, whatever the interface sound switches say", async () => {
+    await joinWith(true);
+    expect(vi.mocked(playSfx).mock.calls).toEqual([
+      ["pttOpen", { force: true }],
+      ["pttClose", { force: true }],
+    ]);
+  });
+
+  it("stays silent for someone without a microphone", async () => {
+    await voiceManager.join("channel"); // the default grant has no microphone
+    useAudioPrefs
+      .getState()
+      .set({ transmitMode: "ptt", pttKey: "KeyF", pttReleaseDelayMs: 0, pttCues: true });
+    vi.mocked(playSfx).mockClear();
+    window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyF" }));
+    expect(useVoice.getState().transmitting).toBe(true);
+    expect(playSfx).not.toHaveBeenCalled();
+  });
+
+  it("stays silent when cue sounds are off", async () => {
+    await joinWith(false);
+    expect(playSfx).not.toHaveBeenCalled();
+  });
 });

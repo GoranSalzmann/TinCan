@@ -469,7 +469,9 @@ class VoiceManager {
         releaseDelayMs: prefs.pttReleaseDelayMs,
         onChange: (open) => {
           useVoice.getState().patch({ transmitting: open });
-          if (prefs.pttCues) this.#cue(open);
+          // Without a microphone nothing opens, so no cue. It has its own switch, so the switches for interface sounds
+          // do not apply; their volume does.
+          if (prefs.pttCues && this.#pipeline) playSfx(open ? "pttOpen" : "pttClose", { force: true });
           this.#applyTransmit();
         },
       });
@@ -497,18 +499,6 @@ class VoiceManager {
       useVoice.getState().patch({ transmitting: false });
     }
     this.#applyTransmit();
-  }
-
-  #cue(open: boolean): void {
-    const ctx = this.#pipeline?.context;
-    if (!ctx) return;
-    const osc = ctx.createOscillator();
-    const g = ctx.createGain();
-    osc.frequency.value = open ? 880 : 587;
-    g.gain.value = 0.04;
-    osc.connect(g).connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.06);
   }
 
   // ---- level meter and local speaking indicator ----------------------------------------------

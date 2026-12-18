@@ -1,6 +1,46 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { describe, expect, it } from "vitest";
-import { allowed, DEFAULT_SFX_PREFS, parsePrefs, RECIPES, type SfxName } from "./sfx.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type * as Sfx from "./sfx.js";
+import {
+  allowed,
+  DEFAULT_SFX_PREFS,
+  LEVELS,
+  parsePrefs,
+  RECIPES,
+  renderSfx,
+  volumeGain,
+  type SfxLevel,
+  type SfxName,
+} from "./sfx.js";
+
+const RATE = 48_000;
+const NAMES = Object.keys(RECIPES) as SfxName[];
+const dB = (x: number) => 20 * Math.log10(x);
+
+/** RMS of the loudest 100 ms (or of the whole sound when it is shorter), in dBFS at the default volume. */
+function loudest(samples: Float32Array): number {
+  const size = Math.min(samples.length, RATE / 10);
+  let best = 0;
+  for (let from = 0; from + size <= samples.length; from += RATE / 200) {
+    let sum = 0;
+    for (let i = from; i < from + size; i++) sum += samples[i]! ** 2;
+    best = Math.max(best, sum / size);
+  }
+  return dB(Math.sqrt(best) * volumeGain(DEFAULT_SFX_PREFS.volume));
+}
+
+/** What is left above 1 kHz (second-order high-pass): roughly what a laptop speaker plays and voices do not cover. */
+function above1k(samples: Float32Array): Float32Array {
+  const w = (2 * Math.PI * 1000) / RATE;
+  const alpha = Math.sin(w) / Math.SQRT2;
+  const cos = Math.cos(w);
+  let [x1, x2, y1, y2] = [0, 0, 0, 0];
+  return samples.map((x) => {
+    const y = (((1 + cos) / 2) * (x - 2 * x1 + x2) + 2 * cos * y1 - (1 - alpha) * y2) / (1 + alpha);
+    [x2, x1, y2, y1] = [x1, x, y1, y];
+    return y;
+  });
+}
 
 describe("sfx preferences", () => {
   it("falls back to defaults for missing, broken or partial storage", () => {
@@ -19,12 +59,144 @@ describe("sfx preferences", () => {
     expect(allowed("peerJoin", noVoice)).toBe(false);
     expect(allowed("muteOn", noVoice)).toBe(true);
   });
+});
 
-  it("keeps every recipe short and audible", () => {
-    for (const [name, r] of Object.entries(RECIPES) as [SfxName, (typeof RECIPES)[SfxName]][]) {
-      const end = Math.max(...r.notes.map((x) => x.at + x.dur));
-      expect(end, name).toBeLessThan(0.6);
-      for (const x of r.notes) expect(x.gain).toBeGreaterThan(0);
-    }
+describe("the sounds themselves", () => {
+  it.each(NAMES)("%s is loud enough to notice next to a voice, and short", (name) => {
+    const samples = renderSfx(name, RATE);
+    // A normal voice in a call is around -23 dBFS. The sounds before 2026-12 measured -40 to -45 here.
+    expect(loudest(samples)).toBeGreaterThan(-30);
+    expect(loudest(above1k(samples))).toBeGreaterThan(-36);
+    expect(samples.length / RATE).toBeLessThan(0.9);
+  });
+
+  it.each(NAMES)("%s peaks at its level and starts and ends without a click", (name) => {
+    const samples = renderSfx(name, RATE);
+    const peak = samples.reduce((m, x) => Math.max(m, Math.abs(x)), 0);
+    expect(peak).toBeCloseTo(LEVELS[RECIPES[name].level], 5);
+    expect(Math.abs(samples[0]!)).toBeLessThan(0.001);
+    expect(Math.abs(samples.at(-1)!)).toBeLessThan(0.001);
+  });
+
+  it("leaves room for two sounds at once at full volume", () => {
+    expect(volumeGain(1)).toBe(1);
+    expect(2 * Math.max(...Object.values(LEVELS))).toBeLessThan(1);
+  });
+
+  it("makes what must not be missed louder and longer than the rest, and the controls quietest", () => {
+    const of = (level: SfxLevel) => NAMES.filter((x) => RECIPES[x].level === level);
+    expect(of("high").sort()).toEqual(["disconnected", "mention", "nudge"]);
+    for (const name of of("low")) expect(RECIPES[name].category, name).toBe("controls");
+    expect(LEVELS.high).toBeGreaterThan(LEVELS.normal);
+    expect(LEVELS.normal).toBeGreaterThan(LEVELS.low);
+    const length = (x: SfxName) => renderSfx(x, RATE).length;
+    const longestOther = Math.max(...[...of("normal"), ...of("low")].map(length));
+    for (const name of of("high")) expect(length(name), name).toBeGreaterThan(longestOther);
+    expect(loudest(renderSfx("mention", RATE))).toBeGreaterThan(loudest(renderSfx("message", RATE)) + 2);
+  });
+
+  it("gives every sound its own melody", () => {
+    const tunes = NAMES.map((x) => RECIPES[x].notes.map((y) => y.f).join(" "));
+    expect(new Set(tunes).size).toBe(NAMES.length);
+  });
+});
+
+describe("playSfx", () => {
+  let state: AudioContextState;
+  let resumed: () => void;
+  let started: number[];
+  let stopped: number[];
+  let sfx: typeof Sfx;
+
+  beforeEach(async () => {
+    state = "running";
+    started = [];
+    stopped = [];
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "AudioContext",
+      class {
+        sampleRate = 8000;
+        destination = {};
+        currentTime = 0;
+        get state() {
+          return state;
+        }
+        resume = () => new Promise<void>((resolve) => (resumed = resolve));
+        createBuffer = () => ({ copyToChannel: vi.fn() });
+        createGain = () => ({
+          gain: { value: 1, setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn() },
+          connect: vi.fn(),
+          disconnect: vi.fn(),
+        });
+        createBufferSource = () => {
+          let volume = 0;
+          let id = -1;
+          return {
+            connect: (to: { gain: { value: number } }) => {
+              volume = to.gain.value;
+              return to;
+            },
+            start: () => (id = started.push(volume) - 1),
+            stop: () => stopped.push(id),
+          };
+        };
+      },
+    );
+    // A fresh module, so each test gets its own context and repeat guard.
+    vi.resetModules();
+    sfx = await import("./sfx.js");
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  it("plays at the chosen volume and collapses rapid repeats", () => {
+    sfx.useSfxPrefs.getState().set({ volume: 0.25 });
+    sfx.playSfx("message");
+    sfx.playSfx("message");
+    expect(started).toEqual([0.125]);
+    vi.advanceTimersByTime(200);
+    sfx.playSfx("message");
+    expect(started).toHaveLength(2);
+  });
+
+  it("obeys the switches unless forced, and the volume always", () => {
+    sfx.useSfxPrefs.getState().setCategory("messages", false);
+    sfx.playSfx("mention");
+    sfx.useSfxPrefs.getState().set({ enabled: false });
+    sfx.playSfx("nudge");
+    expect(started).toEqual([]);
+    sfx.useSfxPrefs.getState().set({ volume: 0 });
+    sfx.playSfx("pttOpen", { force: true });
+    expect(started).toEqual([0]);
+  });
+
+  it("cuts off a repeat and the oldest of three, so at most two sounds run and nothing clips", () => {
+    sfx.playSfx("mention");
+    vi.advanceTimersByTime(150);
+    sfx.playSfx("mention");
+    expect(stopped).toEqual([0]);
+    sfx.playSfx("nudge");
+    expect(stopped).toEqual([0]);
+    sfx.playSfx("disconnected");
+    expect(stopped).toEqual([0, 1]);
+  });
+
+  it("drops a sound the browser held back for too long instead of playing a backlog", async () => {
+    state = "suspended";
+    sfx.playSfx("message");
+    vi.advanceTimersByTime(5000);
+    resumed();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(started).toEqual([]);
+    sfx.playSfx("mention");
+    vi.advanceTimersByTime(100);
+    resumed();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(started).toHaveLength(1);
   });
 });

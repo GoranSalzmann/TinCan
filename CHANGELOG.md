@@ -6,6 +6,10 @@ The release workflow copies the section for the tagged version into the GitHub R
 
 ## [Unreleased]
 
+### Changed
+
+- **Interface sounds are much easier to notice**, also on laptop speakers and while people are talking. They are louder, last a little longer and are brighter. Mentions, nudges and lost connections stand out most, your own mute and deafen clicks least, and each kind of sound is easier to tell apart. Your switches and volume setting are kept, but the same setting now plays louder: if you had turned the volume up to make up for the quiet sounds, you may want to turn it down (Settings → Notifications → Sounds). Push-to-talk cues now follow that volume too.
+
 ## [2.1.1] - 2026-12-18
 
 ### Security
