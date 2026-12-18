@@ -2,7 +2,7 @@
 import { create } from "zustand";
 
 /**
- * Interface sounds. Every sound is synthesised from a few short notes, so there are no asset files to ship, license
+ * Interface sounds. Every sound is synthesised from a few short notes on modelled objects, so there are no asset files to ship, license
  * or cache. Sounds are grouped in categories the person can switch off one by one; the choice stays in
  * this browser (localStorage), like the device ids, because what is pleasant depends on the room and the headset.
  */
@@ -32,181 +32,279 @@ export type SfxName =
  * `low` confirms something they just did themselves and are waiting to hear. Two sounds at once still fit below 1, so
  * nothing clips; playSfx never lets more than two run.
  */
-export const LEVELS = { high: 0.45, normal: 0.34, low: 0.24 } as const;
+export const LEVELS = { high: 0.45, normal: 0.34, low: 0.3 } as const;
 export type SfxLevel = keyof typeof LEVELS;
 
+/** One way an object rings: its pitch relative to the note, its strength, and how long it lasts relative to the note. */
+type Mode = readonly [ratio: number, amp: number, ring: number];
+
+interface Voice {
+  modes: readonly Mode[];
+  /** Strength of the burst of noise at the moment of contact: the nail on the tin, the finger on the string. */
+  strike: number;
+}
+
 /**
- * Relative strength of the overtones (1×, 2×, 3×… the note). They do two jobs: each family of sounds has its own
- * colour, and they put energy between 1 and 4 kHz, where laptop speakers are strong and speech leaves room. A bare sine
- * below 1 kHz sits exactly where voices are loudest and disappears in a call.
+ * What the sounds are made of: a tin-can telephone. Each voice is a small physical model (an object struck once, whose
+ * modes ring and die away at their own speed), because steady, evenly spaced overtones are what makes a synthesiser
+ * beep. The modes also put energy between 1 and 4 kHz, where laptop speakers are strong and speech leaves room.
  */
-const TIMBRES = {
-  /** Bright and clear: messages. */
-  bell: [1, 0.5, 0.25, 0.12],
-  /** Rounder: people and calls. */
-  chime: [1, 0.6, 0.2, 0.3],
-  /** Odd overtones only, woody: the controls. */
-  hollow: [1, 0, 0.5, 0, 0.2],
-  /** Strong overtones, buzzier: alerts. */
-  reed: [0.6, 1, 0.8, 0.5, 0.3],
-} as const;
-export type SfxTimbre = keyof typeof TIMBRES;
+const VOICES = {
+  /** A clean hit on the rim of a can: messages. */
+  tin: {
+    modes: [
+      [1, 1, 1],
+      [2.01, 0.5, 0.7],
+      [2.76, 0.3, 0.45],
+      [4.07, 0.2, 0.3],
+      [5.4, 0.15, 0.2],
+    ],
+    strike: 0.3,
+  },
+  /** The string between the cans, plucked a fifth along its length: people and calls. */
+  string: {
+    modes: [1, 2, 3, 4, 6, 7, 8, 9].map((k): Mode => {
+      return [
+        k * Math.sqrt(1 + 0.0004 * k * k),
+        Math.abs(Math.sin((k * Math.PI) / 5)) / k ** 0.8,
+        1 / (1 + 0.12 * k),
+      ];
+    }),
+    strike: 0.2,
+  },
+  /** A knuckle on the bottom of the can, hollow and dry: the controls. */
+  knock: {
+    modes: [
+      [1, 1, 1.5],
+      [1.59, 0.6, 1],
+      [2.14, 0.5, 0.8],
+      [2.92, 0.4, 0.6],
+      [4.15, 0.2, 0.4],
+    ],
+    strike: 0.35,
+  },
+  /** A can that gets shaken; the two lowest modes are almost equal and beat against each other: alerts. */
+  clank: {
+    modes: [
+      [1, 0.8, 1],
+      [1.012, 0.6, 1],
+      [2, 0.7, 0.8],
+      [2.71, 0.7, 0.7],
+      [3.76, 0.5, 0.5],
+      [5.18, 0.3, 0.35],
+    ],
+    strike: 0.5,
+  },
+} as const satisfies Record<string, Voice>;
+export type SfxVoice = keyof typeof VOICES;
 
 interface Note {
   /** Frequency in Hz. */
   f: number;
   /** Start offset in seconds. */
   at: number;
-  /** Length in seconds, including the release. */
+  /** Length in seconds, until it has died away. */
   dur: number;
+  /** How hard it is hit, 0…1. */
+  hit: number;
+  /** Semitones the pitch drifts over the note, like a string pulled tight or going slack. */
+  bend: number;
 }
 
 interface Recipe {
   category: SfxCategory;
   level: SfxLevel;
-  timbre: SfxTimbre;
+  voice: SfxVoice;
   notes: readonly Note[];
 }
 
-const n = (f: number, at: number, dur: number): Note => ({ f, at, dur });
+const n = (f: number, at: number, dur: number, hit = 1, bend = 0): Note => ({ f, at, dur, hit, bend });
 
 /**
- * Rising means "on / arrived", falling means "off / gone". Timbre, register and rhythm tell the families apart:
- * messages are high bells (a mention is the message call twice, the second time higher), calls are mid chimes,
- * controls are short and woody, alerts are reedy.
+ * Rising means "on / arrived", falling means "off / gone". Voice, register and rhythm tell the families apart; a mention
+ * is the message call twice, the second time higher.
  */
 export const RECIPES: Record<SfxName, Recipe> = {
+  // Two taps on the rim.
   message: {
     category: "messages",
     level: "normal",
-    timbre: "bell",
-    notes: [n(1047, 0, 0.14), n(1568, 0.1, 0.32)],
+    voice: "tin",
+    notes: [n(1047, 0, 0.3, 0.75), n(1568, 0.1, 0.5)],
   },
   mention: {
     category: "messages",
     level: "high",
-    timbre: "bell",
-    notes: [n(1047, 0, 0.14), n(1568, 0.1, 0.24), n(1568, 0.34, 0.14), n(2093, 0.44, 0.4)],
+    voice: "tin",
+    notes: [n(1047, 0, 0.3, 0.8), n(1568, 0.1, 0.45, 0.9), n(1568, 0.34, 0.3, 0.85), n(2093, 0.44, 0.6)],
   },
+  // The line is picked up: a strum upwards, and downwards to hang up.
   voiceJoin: {
     category: "voice",
     level: "normal",
-    timbre: "chime",
-    notes: [n(523, 0, 0.16), n(659, 0.11, 0.16), n(784, 0.22, 0.38)],
+    voice: "string",
+    notes: [n(523, 0, 0.4, 0.8), n(659, 0.08, 0.4, 0.85), n(784, 0.16, 0.4, 0.9), n(1047, 0.26, 0.55)],
   },
   voiceLeave: {
     category: "voice",
     level: "normal",
-    timbre: "chime",
-    notes: [n(784, 0, 0.16), n(659, 0.11, 0.16), n(523, 0.22, 0.38)],
+    voice: "string",
+    notes: [n(1047, 0, 0.4), n(784, 0.08, 0.4, 0.9), n(659, 0.16, 0.4, 0.9), n(523, 0.26, 0.55, 1, -0.6)],
   },
+  // Someone tugs at the string: it tightens, or goes slack.
   peerJoin: {
     category: "voice",
     level: "normal",
-    timbre: "chime",
-    notes: [n(587, 0, 0.16), n(880, 0.12, 0.3)],
+    voice: "string",
+    notes: [n(587, 0, 0.3, 0.8), n(880, 0.13, 0.5, 1, 0.5)],
   },
   peerLeave: {
     category: "voice",
     level: "normal",
-    timbre: "chime",
-    notes: [n(880, 0, 0.16), n(587, 0.12, 0.3)],
+    voice: "string",
+    notes: [n(880, 0, 0.3, 0.8), n(587, 0.13, 0.5, 1, -1)],
   },
+  // A lid going on, a lid coming off.
   muteOn: {
     category: "controls",
     level: "low",
-    timbre: "hollow",
-    notes: [n(988, 0, 0.08), n(659, 0.07, 0.15)],
+    voice: "knock",
+    notes: [n(988, 0, 0.12, 0.8), n(622, 0.075, 0.2, 1, -1.5)],
   },
   muteOff: {
     category: "controls",
     level: "low",
-    timbre: "hollow",
-    notes: [n(659, 0, 0.08), n(988, 0.07, 0.15)],
+    voice: "knock",
+    notes: [n(622, 0, 0.12, 0.8), n(988, 0.075, 0.2, 1, 1.5)],
   },
   deafenOn: {
     category: "controls",
     level: "low",
-    timbre: "hollow",
-    notes: [n(784, 0, 0.08), n(587, 0.08, 0.08), n(440, 0.16, 0.2)],
+    voice: "knock",
+    notes: [n(784, 0, 0.12, 0.8), n(587, 0.085, 0.12, 0.9), n(440, 0.17, 0.28, 1, -2)],
   },
   deafenOff: {
     category: "controls",
     level: "low",
-    timbre: "hollow",
-    notes: [n(440, 0, 0.08), n(587, 0.08, 0.08), n(784, 0.16, 0.2)],
+    voice: "knock",
+    notes: [n(440, 0, 0.12, 0.8), n(587, 0.085, 0.12, 0.9), n(784, 0.17, 0.28, 1, 2)],
   },
   shareStart: {
     category: "controls",
     level: "low",
-    timbre: "hollow",
-    notes: [n(698, 0, 0.09), n(698, 0.12, 0.09), n(1047, 0.24, 0.24)],
+    voice: "knock",
+    notes: [n(698, 0, 0.12, 0.8), n(698, 0.12, 0.12, 0.8), n(1047, 0.24, 0.3)],
   },
   shareStop: {
     category: "controls",
     level: "low",
-    timbre: "hollow",
-    notes: [n(1047, 0, 0.09), n(1047, 0.12, 0.09), n(698, 0.24, 0.24)],
+    voice: "knock",
+    notes: [n(1047, 0, 0.12, 0.8), n(1047, 0.12, 0.12, 0.8), n(698, 0.24, 0.3)],
   },
   // Push to talk fires on every key press, so these are single ticks. Their own switch is in the voice settings.
-  pttOpen: { category: "controls", level: "low", timbre: "hollow", notes: [n(1175, 0, 0.09)] },
-  pttClose: { category: "controls", level: "low", timbre: "hollow", notes: [n(784, 0, 0.09)] },
+  pttOpen: { category: "controls", level: "low", voice: "knock", notes: [n(1175, 0, 0.14, 1, 1)] },
+  pttClose: { category: "controls", level: "low", voice: "knock", notes: [n(831, 0, 0.16, 1, -1)] },
+  // The string is cut: three clanks, the last one sagging.
   disconnected: {
     category: "alerts",
     level: "high",
-    timbre: "reed",
-    notes: [n(880, 0, 0.22), n(659, 0.2, 0.22), n(494, 0.4, 0.45)],
+    voice: "clank",
+    notes: [n(880, 0, 0.35, 0.9), n(659, 0.19, 0.35, 0.95), n(494, 0.38, 0.65, 1, -3)],
   },
+  // Three quick raps on your can, then it rings.
   nudge: {
     category: "alerts",
     level: "high",
-    timbre: "reed",
-    notes: [n(988, 0, 0.1), n(988, 0.13, 0.1), n(988, 0.26, 0.1), n(1319, 0.42, 0.34)],
+    voice: "clank",
+    notes: [n(988, 0, 0.14, 0.8), n(988, 0.12, 0.14, 0.9), n(988, 0.24, 0.14), n(1319, 0.4, 0.6, 1, 0.5)],
   },
+  // A dull double clunk.
   error: {
     category: "alerts",
     level: "normal",
-    timbre: "reed",
-    notes: [n(466, 0, 0.14), n(349, 0.13, 0.3)],
+    voice: "clank",
+    notes: [n(466, 0, 0.2, 0.9), n(349, 0.13, 0.42, 1, -1)],
   },
 };
 
-const ATTACK_S = 0.004;
-const FADE_S = 0.008;
-/** Share of a note held at full level before it decays. Without it most of the energy is gone after 30 ms. */
-const HOLD = 0.4;
+const ATTACK_S = 0.0015;
+const FADE_S = 0.01;
+/** The contact noise is over after about three of these. */
+const STRIKE_S = 0.004;
+/** The walls of the can throw each sound back a few times, quieter each time: [delay in seconds, strength]. */
+const REFLECTIONS = [
+  [0.011, 0.22],
+  [0.019, 0.16],
+  [0.031, 0.1],
+  [0.047, 0.06],
+] as const;
+const TAIL_S = 0.047;
+/** Soft saturation. It rounds the sharp peak of the strike, so the ringing after it can be louder at the same peak. */
+const DRIVE = 2;
 
-/** Level of a note `t` seconds after its start: fast attack, hold, decay to about −30 dB, fade to zero (no clicks). */
-function envelope(t: number, dur: number): number {
-  const hold = dur * HOLD;
-  const decay = t <= hold ? 1 : Math.exp((-3.5 * (t - hold)) / (dur - hold));
-  return Math.min(1, t / ATTACK_S, (dur - t) / FADE_S) * decay;
+/** The can itself favours the octave around 1.8 kHz, whatever is struck or plucked: one body for every sound. */
+const body = (f: number): number => 1 + 1.3 * Math.exp(-((Math.log2(f / 1800) / 0.7) ** 2));
+
+/** Noise that is the same on every render, so a sound never changes between plays. */
+function noise(seed: number): () => number {
+  let x = seed;
+  return () => {
+    x = (Math.imul(x, 1664525) + 1013904223) | 0;
+    return x / 2 ** 31;
+  };
 }
+
+function addNote(out: Float32Array, voice: Voice, note: Note, sampleRate: number): void {
+  const first = Math.round(note.at * sampleRate);
+  const count = Math.min(Math.floor(note.dur * sampleRate), out.length - first);
+  const edge = (i: number) => Math.min(1, i / sampleRate / ATTACK_S, (count - i) / sampleRate / FADE_S);
+  const bend = 2 ** (note.bend / 12 / count);
+  for (const [ratio, amp, ring] of voice.modes) {
+    const f = note.f * ratio;
+    // Modes a low sample rate cannot hold (a headset in call mode may run at 16 kHz) would fold back as noise.
+    if (f * Math.max(1, 2 ** (note.bend / 12)) >= sampleRate / 2) continue;
+    const decay = Math.exp(-3.5 / (note.dur * ring * sampleRate));
+    let level = amp * body(f) * note.hit;
+    let step = (2 * Math.PI * f) / sampleRate;
+    let phase = 0;
+    for (let i = 0; i < count; i++) {
+      out[first + i]! += level * edge(i) * Math.sin(phase);
+      phase += step;
+      step *= bend;
+      level *= decay;
+    }
+  }
+  const next = noise(Math.round(note.f));
+  let last = 0;
+  for (let i = 0; i < Math.min(count, STRIKE_S * 5 * sampleRate); i++) {
+    const x = next();
+    // The difference of neighbours removes the rumble and leaves the click.
+    out[first + i]! +=
+      voice.strike * note.hit * edge(i) * (x - last) * Math.exp(-i / (STRIKE_S * sampleRate));
+    last = x;
+  }
+}
+
+const peakOf = (x: Float32Array): number => x.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
 
 /**
  * The samples of one sound at full volume, scaled so the loudest one is exactly its level. Plain arithmetic instead of
- * a graph of oscillators, so the tests measure what people hear.
+ * a graph of audio nodes, so the tests measure what people hear.
  */
 export function renderSfx(name: SfxName, sampleRate: number): Float32Array<ArrayBuffer> {
-  const { notes, timbre, level } = RECIPES[name];
-  const length = Math.max(...notes.map((x) => x.at + x.dur));
-  const out = new Float32Array(Math.ceil(length * sampleRate));
-  for (const note of notes) {
-    const first = Math.ceil(note.at * sampleRate);
-    const count = Math.floor(note.dur * sampleRate);
-    for (let i = 0; i < count && first + i < out.length; i++) {
-      const t = i / sampleRate;
-      let v = 0;
-      TIMBRES[timbre].forEach((amp, k) => {
-        // Overtones a low sample rate cannot hold (a headset in call mode may run at 16 kHz) would fold back as noise.
-        if (amp > 0 && note.f * (k + 1) < sampleRate / 2)
-          v += amp * Math.sin(2 * Math.PI * note.f * (k + 1) * t);
-      });
-      out[first + i]! += v * envelope(t, note.dur);
-    }
+  const { notes, voice, level } = RECIPES[name];
+  const length = Math.max(...notes.map((x) => x.at + x.dur)) + TAIL_S;
+  const dry = new Float32Array(Math.ceil(length * sampleRate) + 1);
+  for (const note of notes) addNote(dry, VOICES[voice], note, sampleRate);
+  const wet = dry.slice();
+  for (const [delay, strength] of REFLECTIONS) {
+    const d = Math.round(delay * sampleRate);
+    for (let i = d; i < wet.length; i++) wet[i]! += strength * dry[i - d]!;
   }
-  const peak = out.reduce((m, x) => Math.max(m, Math.abs(x)), 0);
-  return out.map((x) => (x * LEVELS[level]) / peak);
+  const loudest = peakOf(wet);
+  const shaped = wet.map((x) => Math.tanh((DRIVE * x) / loudest));
+  const peak = peakOf(shaped);
+  return shaped.map((x) => (x * LEVELS[level]) / peak);
 }
 
 /** Gain for a volume setting 0…1. Follows perceived loudness better than a line, without making the lower half useless. */
@@ -279,7 +377,9 @@ export function allowed(name: SfxName, prefs: SfxPrefs): boolean {
   return prefs.enabled && prefs.volume > 0 && prefs.categories[RECIPES[name].category];
 }
 
-let ctx: AudioContext | null = null;
+type RoutableContext = AudioContext & { sinkId?: unknown; setSinkId?: (id: string) => Promise<void> };
+
+let ctx: RoutableContext | null = null;
 const buffers = new Map<SfxName, AudioBuffer>();
 /** Rapid repeats of one sound (a burst of messages) collapse into one. */
 const lastPlayed = new Map<SfxName, number>();
@@ -291,13 +391,41 @@ const CUT_S = 0.015;
 /** A sound that could not start within this time is dropped: late news is confusing, and a backlog would play at once. */
 const MAX_LATE_MS = 1000;
 
-function context(): AudioContext | null {
+function context(): RoutableContext | null {
   if (typeof AudioContext === "undefined") return null;
   try {
     ctx ??= new AudioContext({ latencyHint: "interactive" });
     return ctx;
   } catch {
     return null;
+  }
+}
+
+/** The output device a context plays on; "" is the system default, also where the browser cannot choose one. */
+export function sinkOf(c: RoutableContext | null): string {
+  const id = c?.sinkId;
+  return typeof id === "string" ? id : "";
+}
+
+let callOutput: (() => string) | null = null;
+
+/**
+ * During a call the sounds play where the call plays, so they reach the headset chosen in the voice settings. Read at
+ * every sound, because the call also moves by itself: to a fallback device, or to the protected output that keeps it out
+ * of shared application audio (docs/audio-helper.md). Without a call (`null`) they use the system default, so a message
+ * is not lost in a headset lying on the desk.
+ */
+export function setSfxOutput(output: (() => string) | null): void {
+  callOutput = output;
+}
+
+/** Moves the sounds to a device. A device that is gone or refused means the system default, never silence. */
+async function route(c: RoutableContext, sink: string): Promise<void> {
+  if (!c.setSinkId || sinkOf(c) === sink) return;
+  try {
+    await c.setSinkId(sink);
+  } catch {
+    if (sinkOf(c) !== "") await c.setSinkId("").catch(() => undefined);
   }
 }
 
@@ -338,9 +466,9 @@ function start(c: AudioContext, name: SfxName, volume: number): void {
 
 /**
  * Plays one sound if the preferences allow it; `force` skips the switches but never the volume. Never throws: a missing
- * sound must not break the action behind it.
+ * sound must not break the action behind it. `output` names the device for a sound about a call that is already over.
  */
-export function playSfx(name: SfxName, opts: { force?: boolean } = {}): void {
+export function playSfx(name: SfxName, opts: { force?: boolean; output?: string } = {}): void {
   const prefs = useSfxPrefs.getState().prefs;
   if (!opts.force && !allowed(name, prefs)) return;
   const now = Date.now();
@@ -349,13 +477,14 @@ export function playSfx(name: SfxName, opts: { force?: boolean } = {}): void {
   const c = context();
   if (!c) return;
   try {
-    if (c.state === "running") {
+    const sink = opts.output ?? callOutput?.() ?? "";
+    if (c.state === "running" && (!c.setSinkId || sinkOf(c) === sink)) {
       start(c, name, prefs.volume);
       return;
     }
     // Browsers keep a context suspended until the person has interacted with the page.
-    void c
-      .resume()
+    void (c.state === "running" ? Promise.resolve() : c.resume())
+      .then(() => route(c, sink))
       .then(() => {
         if (Date.now() - now <= MAX_LATE_MS) start(c, name, prefs.volume);
       })

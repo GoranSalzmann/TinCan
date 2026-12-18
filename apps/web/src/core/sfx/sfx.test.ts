@@ -67,7 +67,7 @@ describe("the sounds themselves", () => {
     // A normal voice in a call is around -23 dBFS. The sounds before 2026-12 measured -40 to -45 here.
     expect(loudest(samples)).toBeGreaterThan(-30);
     expect(loudest(above1k(samples))).toBeGreaterThan(-36);
-    expect(samples.length / RATE).toBeLessThan(0.9);
+    expect(samples.length / RATE).toBeLessThan(1.15);
   });
 
   it.each(NAMES)("%s peaks at its level and starts and ends without a click", (name) => {
@@ -76,6 +76,25 @@ describe("the sounds themselves", () => {
     expect(peak).toBeCloseTo(LEVELS[RECIPES[name].level], 5);
     expect(Math.abs(samples[0]!)).toBeLessThan(0.001);
     expect(Math.abs(samples.at(-1)!)).toBeLessThan(0.001);
+  });
+
+  it.each(NAMES)("%s dies away like something struck instead of holding a tone", (name) => {
+    const samples = renderSfx(name, RATE);
+    const last = RECIPES[name].notes.at(-1)!;
+    const rms = (from: number, to: number) => {
+      const part = samples.slice(Math.round(from * RATE), Math.round(to * RATE));
+      return Math.sqrt(part.reduce((sum, x) => sum + x * x, 0) / part.length);
+    };
+    const third = last.dur / 3;
+    expect(rms(last.at + 2 * third, last.at + last.dur)).toBeLessThan(rms(last.at, last.at + third) / 2);
+  });
+
+  it("is the same on every play, and stays in range at the low rate of a headset in call mode", () => {
+    for (const name of NAMES) {
+      expect(renderSfx(name, 16_000)).toEqual(renderSfx(name, 16_000));
+      const peak = renderSfx(name, 16_000).reduce((m, x) => Math.max(m, Math.abs(x)), 0);
+      expect(peak, name).toBeCloseTo(LEVELS[RECIPES[name].level], 5);
+    }
   });
 
   it("leaves room for two sounds at once at full volume", () => {
@@ -184,6 +203,70 @@ describe("playSfx", () => {
     expect(stopped).toEqual([0]);
     sfx.playSfx("disconnected");
     expect(stopped).toEqual([0, 1]);
+  });
+
+  describe("output device", () => {
+    let sink: string;
+    let refuse: string[];
+    let heardOn: string[];
+
+    beforeEach(() => {
+      sink = "";
+      refuse = [];
+      heardOn = [];
+      const Base = AudioContext as unknown as new () => { createBufferSource: () => { start: () => void } };
+      vi.stubGlobal(
+        "AudioContext",
+        class extends Base {
+          get sinkId() {
+            return sink;
+          }
+          setSinkId = async (id: string) => {
+            await Promise.resolve();
+            if (refuse.includes(id)) throw new DOMException("gone", "NotFoundError");
+            sink = id;
+          };
+          constructor() {
+            super();
+            const create = this.createBufferSource;
+            this.createBufferSource = () => ({ ...create(), start: () => heardOn.push(sink) });
+          }
+        },
+      );
+    });
+
+    const play = async (...args: Parameters<typeof Sfx.playSfx>) => {
+      sfx.playSfx(...args);
+      await vi.advanceTimersByTimeAsync(200);
+    };
+
+    it("follows the call while there is one, and the system default otherwise", async () => {
+      let call = "headset";
+      await play("message");
+      sfx.setSfxOutput(() => call);
+      await play("muteOn");
+      call = "protected";
+      await play("muteOff");
+      sfx.setSfxOutput(null);
+      await play("voiceLeave", { output: "headset" });
+      await play("message");
+      expect(heardOn).toEqual(["", "headset", "protected", "headset", ""]);
+    });
+
+    it("falls back to the system default when the device is gone", async () => {
+      sfx.setSfxOutput(() => "headset");
+      await play("muteOn");
+      refuse = ["unplugged"];
+      sfx.setSfxOutput(() => "unplugged");
+      await play("muteOff");
+      expect(heardOn).toEqual(["headset", ""]);
+    });
+  });
+
+  it("plays on the default device where the browser cannot choose one", () => {
+    sfx.setSfxOutput(() => "headset");
+    sfx.playSfx("muteOn");
+    expect(started).toHaveLength(1);
   });
 
   it("drops a sound the browser held back for too long instead of playing a backlog", async () => {
