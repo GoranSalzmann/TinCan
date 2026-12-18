@@ -110,6 +110,48 @@ export interface Skin {
   props: Record<string, string>;
 }
 
+/** One layer of a texture: noise kept where it is above a threshold, in one colour, never more opaque than `cap`. */
+interface Grain {
+  /** feTurbulence `baseFrequency`: one number for flecks, two (x y) for a grain with a direction. */
+  freq: string;
+  octaves: number;
+  seed: number;
+  color: string;
+  /** Alpha = noise × gain − cut: a higher cut leaves fewer, sharper marks. */
+  gain: number;
+  cut: number;
+  /** The most this layer can cover. theme.test.ts takes every layer at its cap as the worst case for contrast. */
+  cap: number;
+}
+
+/** A seamless tile of noise as an inline SVG: drawn for this project, nothing to fetch, allowed by `img-src data:`. */
+function texture(w: number, h: number, grains: Grain[]): string {
+  const channel = (hex: string, i: number) => +(parseInt(hex.slice(i, i + 2), 16) / 255).toFixed(3);
+  const layers = grains.map(
+    (g, i) =>
+      `<filter id='${"abc"[i]}' x='0' y='0' width='100%' height='100%' color-interpolation-filters='sRGB'>` +
+      `<feTurbulence type='fractalNoise' baseFrequency='${g.freq}' numOctaves='${g.octaves}' seed='${g.seed}' stitchTiles='stitch'/>` +
+      `<feColorMatrix values='${[1, 3, 5].map((c) => `0 0 0 0 ${channel(g.color, c)}`).join(" ")} 0 0 0 ${g.gain} ${-g.cut}'/></filter>` +
+      `<rect width='100%' height='100%' opacity='${g.cap}' filter='url(#${"abc"[i]})'/>`,
+  );
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}'>${layers.join("")}</svg>`;
+  return `url("data:image/svg+xml,${svg.replace(/[%#<>]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}")`;
+}
+
+/** Speakeasy's stone: honed granite, a fine crystal over a slow change of tone. */
+const granite = (fleck: string, tone: string, caps: [number, number]) =>
+  texture(384, 384, [
+    { freq: ".009", octaves: 3, seed: 4, color: tone, gain: 2.4, cut: 0.9, cap: caps[0] },
+    { freq: ".8", octaves: 2, seed: 11, color: fleck, gain: 5, cut: 2.9, cap: caps[1] },
+  ]);
+
+/** Speakeasy's wood: satin veneer, a long slow figure with a hair-fine straight grain. */
+const veneer = (figure: string, pore: string, caps: [number, number]) =>
+  texture(640, 1280, [
+    { freq: ".011 .0012", octaves: 2, seed: 21, color: figure, gain: 3, cut: 1.1, cap: caps[0] },
+    { freq: ".55 .0025", octaves: 2, seed: 3, color: pore, gain: 2.4, cut: 0.9, cap: caps[1] },
+  ]);
+
 const SQUARE = { "--radius-sm": "0px", "--radius-md": "0px", "--radius-lg": "0px", "--radius-xl": "0px" };
 
 export const SKIN_NAMES = [
@@ -120,6 +162,7 @@ export const SKIN_NAMES = [
   "synthwave",
   "fjord",
   "brutalist",
+  "speakeasy",
 ] as const;
 export type SkinName = (typeof SKIN_NAMES)[number];
 
@@ -529,6 +572,109 @@ export const SKINS: Record<SkinName, Skin> = {
     props: {
       "--tracking-display": "-0.04em",
       ...SQUARE,
+    },
+  },
+
+  // Black granite, mahogany, brushed gold, used the way an architect would: stone everywhere, one plane of satin
+  // veneer, dark lacquer for what floats, gold only where something is active. Light is the same room in pale stone and bleached veneer. Warnings
+  // lean copper so they never read as the gold; the focus ring is paler than the accent (dark) or copper (light).
+  speakeasy: {
+    light: {
+      "--color-bg-rail": "#DFD6CC",
+      "--color-bg-sidebar": "#DFD6CC",
+      "--color-bg": "#F5F4F2",
+      "--color-bg-elevated": "#FFFFFF",
+      "--color-bg-input": "#EFEDEA",
+      "--color-bg-hover": "#ECEAE7",
+      "--color-bg-selected": "#DFDAD4",
+      "--color-bg-mention": "#F3ECDD",
+      "--color-text": "#1C1512",
+      "--color-text-muted": "#554840",
+      "--color-text-disabled": "#A0968F",
+      "--color-text-link": "#6E4A12",
+      "--color-accent": "#80601C",
+      "--color-accent-hover": "#664B12",
+      "--color-accent-text": "#664B12",
+      "--color-text-on-accent": "#FFFFFF",
+      "--color-border": "#E1DDD8",
+      "--color-border-control": "#7A6A5E",
+      "--color-focus": "#8C5A1E",
+      "--color-danger": "#C8262E",
+      "--color-text-on-danger": "#FFFFFF",
+      "--color-danger-text": "#A01822",
+      "--color-danger-bg-subtle": "#F9E3E0",
+      "--color-warning": "#A85A00",
+      "--color-warning-text": "#7C4200",
+      "--color-warning-bg-subtle": "#F8EADB",
+      "--color-success-text": "#0B5C2F",
+      "--color-speaking": "#167C3B",
+      "--color-presence-online": "#167C3B",
+      "--color-presence-idle": "#8A5A00",
+      "--color-presence-offline": "#75675E",
+    },
+    dark: {
+      "--color-bg-rail": "#25130E",
+      "--color-bg-sidebar": "#25130E",
+      "--color-bg": "#0F0F10",
+      "--color-bg-elevated": "#181717",
+      "--color-bg-input": "#151414",
+      "--color-bg-hover": "#1C1A1A",
+      "--color-bg-selected": "#2A2726",
+      "--color-bg-mention": "#221C14",
+      "--color-text": "#EBE5DD",
+      "--color-text-muted": "#AEA39A",
+      "--color-text-disabled": "#7A7069",
+      "--color-text-link": "#DEC18A",
+      "--color-accent": "#C6A15B",
+      "--color-accent-hover": "#D6B676",
+      "--color-accent-text": "#D9BA80",
+      "--color-text-on-accent": "#17110A",
+      "--color-border": "#262322",
+      "--color-border-control": "#7E7067",
+      "--color-focus": "#F2DDB0",
+      "--color-danger": "#E8666A",
+      "--color-text-on-danger": "#1C0506",
+      "--color-danger-text": "#FF9F99",
+      "--color-danger-bg-subtle": "#38151A",
+      "--color-warning": "#E8935A",
+      "--color-warning-text": "#F0A878",
+      "--color-warning-bg-subtle": "#38220F",
+      "--color-success-text": "#7CC79A",
+      "--color-speaking": "#6CCB92",
+      "--color-presence-online": "#6CCB92",
+      "--color-presence-idle": "#E3B063",
+      "--color-presence-offline": "#9A8C82",
+    },
+    shadow: {
+      light: "0 32px 64px -32px #1C151266, 0 1px 2px #1C151214",
+      dark: "0 32px 72px -24px #000000F2, 0 0 0 1px #00000066",
+    },
+    // The hover and selected tokens are stone; `--fx-wood-hover` and `--fx-wood-selected` replace them on the veneer.
+    fx: {
+      light: {
+        "--fx-granite": granite("#4A4744", "#8F8B86", [0.05, 0.1]),
+        "--fx-veneer": veneer("#A98C74", "#FFFFFF", [0.12, 0.18]),
+        "--fx-wood-hover": "#D6CABE",
+        "--fx-wood-selected": "#CDBFB1",
+        "--fx-lacquer": "#FBF9F6",
+        "--fx-light": "linear-gradient(to bottom, #FFFFFF59, transparent 60%)",
+      },
+      dark: {
+        "--fx-granite": granite("#D8D4CE", "#000000", [0.18, 0.09]),
+        "--fx-veneer": veneer("#6A3322", "#0A0403", [0.2, 0.18]),
+        "--fx-wood-hover": "#321C15",
+        "--fx-wood-selected": "#3B241C",
+        "--fx-lacquer": "#1E1311",
+        "--fx-light": "linear-gradient(to bottom, transparent 30%, #0000004D)",
+      },
+    },
+    props: {
+      "--font-display": FONTS.sans,
+      "--tracking-display": "-0.025em",
+      "--radius-sm": "2px",
+      "--radius-md": "3px",
+      "--radius-lg": "4px",
+      "--radius-xl": "6px",
     },
   },
 };

@@ -262,6 +262,14 @@ which the code calls theme). Status colours (danger, warning, success, presence,
 below AA. High contrast and forced colours ignore the theme entirely (`data-skin` is not set). A stored accent from
 before themes existed falls back to Ember.
 
+Speakeasy is two materials and one metal, and its rules keep it from turning into a costume. Honed granite is every page.
+Mahogany veneer is one calm plane per screen: the navigation, or the sign-in wall. Menus, dialogs and toasts are the same
+mahogany as smooth lacquer, so no grain runs behind a form. Gold marks what is active (selection, primary action, link,
+focus) and is never a frame or an ornament. Cards and call tiles are raised stone. The textures are noise tiles built in
+`tokens.ts` (`texture`) with the opacity of each layer capped; `theme.test.ts` checks the pairings again with every layer
+at its cap. The focus ring is a paler gold than the accent in dark and copper in light, and warnings are copper, so
+neither reads as the accent.
+
 | Theme | Character | Faces | Corners | Signature |
 |---|---|---|---|---|
 | **Ember** | The house look (default): warm graphite, the orange of the mark | Space Grotesk, Inter | Near-square (1–3 px) | The grille |
@@ -271,6 +279,7 @@ before themes existed falls back to Ember.
 | **Synthwave** | Neon pink and cyan on deep indigo; light is vaporwave pastel | Space Grotesk, Inter | Small (2–8 px) | Glowing buttons and headings, horizon grid |
 | **Fjord** | Cool, quiet blue-grey slate | Inter throughout | Soft (4–12 px) | Light shadows, lighter headings |
 | **Brutalist** | A poster: black on white, ultramarine; dark is black with yellow | Space Grotesk, Inter | Square | 2 px ink rules, hard offset shadows that press in |
+| **Speakeasy** | An architect's bar: honed black granite, satin mahogany, brushed gold; light is pale stone and bleached veneer | Inter throughout, light weights | Near-square (2–6 px), round avatars | One veneer plane on stone, lacquered popovers, a thread of gold on what is active |
 
 ## 4. State without colour
 

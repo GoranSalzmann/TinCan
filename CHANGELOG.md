@@ -6,6 +6,10 @@ The release workflow copies the section for the tagged version into the GitHub R
 
 ## [Unreleased]
 
+### Added
+
+- **New theme: Speakeasy.** Honed black granite, satin mahogany and brushed gold; in light mode, pale stone and bleached wood. Pick it under Settings → Appearance.
+
 ## [2.1.1] - 2026-12-18
 
 ### Security

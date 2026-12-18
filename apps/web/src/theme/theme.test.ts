@@ -124,6 +124,77 @@ describe("contrast (WCAG 2.2 AA, style guide §3.1)", () => {
     },
   );
 
+  // The pairings above are checked on flat colours. Speakeasy lays a texture over its surfaces, so each pairing is
+  // checked again under every combination of the texture's layers, each at the most it can cover (its `opacity`).
+  it.each(["light", "dark"] as const)("the stone and veneer of speakeasy keep every minimum, %s", (mode) => {
+    const skin = SKINS.speakeasy;
+    const t = tokenMap(mode === "light" ? 1 : 2);
+    for (const [k, v] of Object.entries(skin[mode])) t.set(k, v);
+    const layers = (fx: string) => {
+      const svg = decodeURIComponent(skin.fx![mode][fx]!);
+      const colors = [...svg.matchAll(/values='0 0 0 0 ([\d.]+) 0 0 0 0 ([\d.]+) 0 0 0 0 ([\d.]+) /g)];
+      const caps = [...svg.matchAll(/opacity='([\d.]+)'/g)];
+      expect(colors.length).toBeGreaterThan(1);
+      expect(caps.length).toBe(colors.length);
+      return colors.map((c, i) => ({
+        rgb: [c[1], c[2], c[3]].map((v) => Number(v) * 255),
+        a: Number(caps[i]![1]),
+      }));
+    };
+    // Floating surfaces are lacquer; cards in the page that use the sidebar token are raised stone (skins.css).
+    const wood = t.get("--color-bg-sidebar")!;
+    const textured: Record<string, [base: string, fx?: string][]> = {
+      "--color-bg": [[t.get("--color-bg")!, "--fx-granite"]],
+      "--color-bg-rail": [[t.get("--color-bg-rail")!, "--fx-veneer"]],
+      "--color-bg-sidebar": [
+        [wood, "--fx-veneer"],
+        [t.get("--color-bg")!, "--fx-granite"], // the member list
+        [t.get("--color-bg-elevated")!],
+      ],
+      "--color-bg-elevated": [[skin.fx![mode]["--fx-lacquer"]!]],
+      "--color-bg-hover": [[skin.fx![mode]["--fx-wood-hover"]!]],
+      "--color-bg-selected": [[skin.fx![mode]["--fx-wood-selected"]!]],
+    };
+    const failures: string[] = [];
+    for (const p of pairings) {
+      for (const [base, fx] of textured[p.bg] ?? []) {
+        const all = fx ? layers(fx) : [];
+        for (let set = 0; set < 1 << all.length; set++) {
+          let bg = parse(base).rgb;
+          all.forEach(({ rgb, a }, i) => {
+            if (set & (1 << i)) bg = bg.map((c, j) => rgb[j]! * a + c * (1 - a)) as typeof bg;
+          });
+          const r = ratio(parse(t.get(p.fg)!).rgb, bg);
+          if (r < p.min) failures.push(`${p.fg} on ${p.bg} with ${fx} #${set}: ${r.toFixed(2)} < ${p.min}`);
+        }
+      }
+    }
+    expect(failures).toEqual([]);
+  });
+
+  it("textures are inline: no theme fetches anything", () => {
+    for (const name of SKIN_NAMES) {
+      for (const mode of ["light", "dark"] as const) {
+        for (const [k, v] of Object.entries(SKINS[name].fx?.[mode] ?? {})) {
+          for (const [, url] of v.matchAll(/url\("([^"]*)"\)/g)) {
+            expect(url, `${name} ${mode} ${k}`).toMatch(/^data:image\/svg\+xml,/);
+            const refs = decodeURIComponent(url!).replace("xmlns='http://www.w3.org/2000/svg'", "");
+            expect(refs, `${name} ${mode} ${k}`).not.toMatch(/https?:|href|@import/);
+          }
+        }
+      }
+    }
+  });
+
+  // The light block also matches a dark root (css.ts), so a key that only light sets would leak into dark.
+  it("every theme sets the same colours and effect variables in light and dark", () => {
+    for (const name of SKIN_NAMES) {
+      const { fx, light, dark } = SKINS[name];
+      expect(Object.keys(light).sort(), name).toEqual(Object.keys(dark).sort());
+      expect(Object.keys(fx?.light ?? {}), name).toEqual(Object.keys(fx?.dark ?? {}));
+    }
+  });
+
   it("every theme sets only known tokens", () => {
     const known = new Set(COLOR_TOKENS.map((r) => r[0]));
     for (const name of SKIN_NAMES) {

@@ -595,3 +595,134 @@
     display: none;
   }
 }
+
+/* ---- Speakeasy: black granite, mahogany, brushed gold ------------------------------------------------------------ */
+
+[data-skin="speakeasy"] {
+  /*
+   * Stone is the room. Veneer is one calm plane: the navigation and the sign-in wall. What floats is the same mahogany
+   * in smooth lacquer, so no grain runs behind a form. Gold marks what is active and nothing else. No bevels, no
+   * gloss, no framed panels. `.bg-bg`, `.bg-bg-rail` and `nav.bg-bg-sidebar` reach the sign-in and settings screens,
+   * which are outside the shell.
+   */
+  & .bg-bg {
+    background-image: var(--fx-granite);
+  }
+  & :is(nav.bg-bg-sidebar, .bg-bg-rail, .elev-2) {
+    --color-bg-hover: var(--fx-wood-hover);
+    --color-bg-selected: var(--fx-wood-selected);
+    --color-border: color-mix(in srgb, var(--color-text) 9%, transparent);
+  }
+  & .elev-2 {
+    background: var(--fx-lacquer);
+    border-color: color-mix(in srgb, var(--color-text) 12%, transparent);
+  }
+  & :is(nav.bg-bg-sidebar, .bg-bg-rail) {
+    background:
+      var(--fx-light),
+      var(--fx-veneer) var(--color-bg-sidebar);
+  }
+  /* The voice dock and user panel are part of the same board; the member list is stone, like the conversation. */
+  & nav :is(.bg-bg-sidebar, .bg-bg-rail),
+  & .shell-members:not(.fixed) {
+    background: transparent;
+  }
+  /* Cards, call tiles and panel footers in the page are raised stone. */
+  &
+    main
+    :is(
+      .bg-bg-sidebar:not(.elev-2, button),
+      button.bg-bg-sidebar:not(:hover, [aria-pressed="true"], .elev-2)
+    ) {
+    background: var(--color-bg-elevated);
+  }
+  /* Planes meet without a rule, and lists are set apart by space. */
+  & :is(.shell-brand, .shell-pane-header, .shell-userbar, .shell-sidebar:not(.fixed)) {
+    border-color: transparent;
+  }
+  & :is(.shell-sidebar, .shell-members) .bg-border {
+    background: transparent;
+  }
+  /* One size of line, one start edge: the channel name sits over the avatars. */
+  & .channel-header {
+    padding-inline-start: 1.25rem;
+    & svg {
+      color: var(--color-text-muted);
+    }
+  }
+  /* Light, even type; nothing shouts. Metadata in the text face rather than the mono. */
+  & :is(h1, h2, h3, .font-display:not(.display-hero), .btn, .msg-author) {
+    font-weight: 500;
+  }
+  & main :is(h1, h2):is(.text-3xl, .text-4xl) {
+    font-weight: 400;
+    letter-spacing: -0.035em;
+  }
+  & .shell-brand bdi {
+    font-size: var(--text-lg);
+  }
+  & :is(.channel-header h1, .shell-pane-header) {
+    font-size: var(--text-base);
+    letter-spacing: -0.01em;
+  }
+  & .meta {
+    font-family: var(--font-sans);
+    letter-spacing: 0.01em;
+  }
+  & .display-hero {
+    font-size: clamp(2.75rem, 6.5vw, 6rem);
+    font-weight: 300;
+    line-height: 1;
+    letter-spacing: -0.055em;
+  }
+  /* The selected row: a thread of gold and light falling off along the board. */
+  & nav :is(.channel-row, a)[aria-current="page"] {
+    background: linear-gradient(to right, var(--fx-wood-selected), transparent);
+    &:dir(rtl) {
+      background: linear-gradient(to left, var(--fx-wood-selected), transparent);
+    }
+  }
+  & .channel-row[aria-current="page"]::before {
+    inset-block: 0.625rem;
+    width: 2px;
+  }
+  & .msg-head {
+    padding-top: 1.125rem;
+  }
+  & .msg.bg-bg-mention::before {
+    width: 2px;
+  }
+  & .avatar {
+    border-radius: var(--radius-full);
+    border-color: transparent;
+    font-weight: 400;
+  }
+  & span.avatar {
+    background: color-mix(in srgb, var(--color-text) 9%, transparent);
+    color: var(--color-text-muted);
+  }
+  & .composer {
+    border-radius: var(--radius-xl);
+    padding-block: 0.375rem;
+  }
+  /* The focus ring replaces the outline of the field, so there is one line, not two. */
+  &
+    :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select):focus-visible:not(
+      [aria-invalid="true"]
+    ),
+  & .composer:focus-within {
+    border-color: transparent;
+  }
+  & .tag {
+    border-color: transparent;
+    font-family: var(--font-sans);
+  }
+  & ::selection {
+    background: var(--color-accent);
+    color: var(--color-text-on-accent);
+  }
+  /* The material is the decoration. */
+  & :is(.grille, .grille-soft, .glow) {
+    display: none;
+  }
+}

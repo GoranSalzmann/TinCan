@@ -310,6 +310,7 @@ function SkinPreview({ skin, mode }: { skin: SkinName; mode: "light" | "dark" })
       className="flex h-20 w-full overflow-hidden"
       style={{
         background: c["--color-bg"],
+        backgroundImage: s.fx?.[mode]["--fx-granite"],
         border: `${heavy ? 2 : 1}px solid ${heavy ? c["--color-text"] : c["--color-border"]}`,
         borderRadius: s.props["--radius-lg"] ?? "2px",
       }}
@@ -317,13 +318,13 @@ function SkinPreview({ skin, mode }: { skin: SkinName; mode: "light" | "dark" })
       <span className="w-[12%] shrink-0" style={{ background: c["--color-bg-rail"] }} />
       <span
         className="flex w-[30%] shrink-0 flex-col gap-1.5 px-1.5 py-2"
-        style={{ background: c["--color-bg-sidebar"] }}
+        style={{ background: c["--color-bg-sidebar"], backgroundImage: s.fx?.[mode]["--fx-veneer"] }}
       >
         {line("80%")}
         <span
           className="h-2.5 shrink-0"
           style={{
-            background: c["--color-bg-selected"],
+            background: s.fx?.[mode]["--fx-wood-selected"] ?? c["--color-bg-selected"],
             borderInlineStart: `2px solid ${c["--color-accent"]}`,
             borderRadius: r,
           }}
