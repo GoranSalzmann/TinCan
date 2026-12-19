@@ -16,6 +16,10 @@ The release workflow copies the section for the tagged version into the GitHub R
 - **Interface sounds are much easier to notice**, in every theme, also on laptop speakers and while people are talking. Mentions, nudges and lost connections stand out most, your own clicks least. Your switches and volume setting are kept, but the same setting now plays louder: if you had turned the volume up to make up for the quiet sounds, you may want to turn it down. Push-to-talk cues now follow that volume too.
 - **During a call, interface sounds play on the output device chosen in the voice settings**, like the call itself. Outside a call they still use the system default. Browsers that cannot choose an output keep using the system default.
 
+### Fixed
+
+- **The call view** keeps every tile inside its column. Before, tiles overlapped their neighbours on a desktop with the member list open and ran past the edge on a phone. The speaking ring now has its own colour instead of the text colour, and names and controls over video are readable in light mode.
+
 ## [2.1.1] - 2026-12-18
 
 ### Security

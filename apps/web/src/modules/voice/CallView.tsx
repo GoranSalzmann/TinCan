@@ -87,7 +87,7 @@ export function CallView() {
       className={
         layout === "focus" && focused
           ? "grid-flow-col auto-cols-[14rem] overflow-x-auto"
-          : "grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]"
+          : "grid-cols-[repeat(auto-fill,minmax(min(16rem,100%),1fr))]"
       }
     >
       {strip.map((x, i) =>

@@ -153,7 +153,7 @@ export function HelperAudioPicker({
               <a
                 href="/helpers/tincan-audio-linux-amd64.tar.gz"
                 download
-                className="inline-flex items-center gap-2 self-start rounded-md px-2 py-1 text-sm text-link hover:underline"
+                className="inline-flex items-center gap-2 self-start rounded-md px-2 py-1 text-sm text-text-link hover:underline"
               >
                 <Download size={16} aria-hidden="true" />
                 {t("voice.helper.download")}
@@ -289,7 +289,12 @@ export function HelperAudioPicker({
               )}
               <div className="flex items-center justify-between gap-2 text-xs">
                 <span className="text-text-muted">{t("voice.helper.callExcluded")}</span>
-                <a href={HELPER_URL} target="_blank" rel="noreferrer" className="text-link hover:underline">
+                <a
+                  href={HELPER_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-text-link hover:underline"
+                >
                   {t("voice.helper.manage")}
                 </a>
               </div>
