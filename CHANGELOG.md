@@ -6,6 +6,15 @@ The release workflow copies the section for the tagged version into the GitHub R
 
 ## [Unreleased]
 
+### Added
+
+- **Sound themes**, next to the visual ones: choose how Tin Can sounds under Settings → Notifications → Sounds. _Felt_ is the new default, calm and warm, like a soft mallet on glass and wood. _Concert hall_ is wider and grander, _Tin can_ is playful, _Fry station_ beeps like a fast-food kitchen at rush hour, and _Classic_ keeps the tones from before. The choice is kept in each browser.
+
+### Changed
+
+- **Interface sounds are much easier to notice**, in every theme, also on laptop speakers and while people are talking. Mentions, nudges and lost connections stand out most, your own clicks least. Your switches and volume setting are kept, but the same setting now plays louder: if you had turned the volume up to make up for the quiet sounds, you may want to turn it down. Push-to-talk cues now follow that volume too.
+- **During a call, interface sounds play on the output device chosen in the voice settings**, like the call itself. Outside a call they still use the system default. Browsers that cannot choose an output keep using the system default.
+
 ## [2.1.1] - 2026-12-18
 
 ### Security
