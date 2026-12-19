@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { VIDEO_FRAME_ORIGINS } from "@tincan/shared";
 import { COMPOSE_SERVICES } from "./monitoring.js";
 
 /** Files `tincan init` writes (14 §4). Kept as code so the CLI is a single artifact (14 §9). */
@@ -242,7 +243,8 @@ ${TURN_CADDY_SITE}
       : "";
   const scheme = v.insecureHttp ? "ws" : "wss";
   // Scripts and styles only from self; Radix positions popovers with inline style attributes, hence style-src-attr.
-  const csp = `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self' ${scheme}://{hostport} http://127.0.0.1:19477; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`;
+  // Frames: only the players of the built-in video sites (23 §9). The client creates one when a member presses play.
+  const csp = `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; frame-src ${VIDEO_FRAME_ORIGINS.join(" ")}; connect-src 'self' ${scheme}://{hostport} http://127.0.0.1:19477; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`;
   const headers = `	header {
 		X-Content-Type-Options nosniff
 		Referrer-Policy no-referrer

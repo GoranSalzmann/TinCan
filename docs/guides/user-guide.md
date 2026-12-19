@@ -14,6 +14,8 @@ Channels are on the left. Write with simple formatting: `**bold**`, `*italic*`, 
 
 Files: drop or paste into the message box. Images show inline; everything else downloads. You can see and delete your own uploads under Settings › Storage.
 
+Videos: if your server shows link previews, a link to YouTube, Twitch, Vimeo or Streamable has a play button. Nothing is loaded from that site until you press it; from then on the site sees your address, as if you had opened its page. While you are clicked into the player, push-to-talk does not work; click anywhere in Tin Can first.
+
 ## Voice and video
 
 Click a voice channel to join; click the microphone or headphones to mute or deafen yourself. Settings › Voice & audio has your devices, noise suppression, push to talk and a connection test. Camera and screen share are in the call bar; nobody receives your screen or camera picture until they press **Watch**, and you can see who is watching.

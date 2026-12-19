@@ -37,6 +37,8 @@ export const LINK_PREVIEW_DEFAULT_ALLOW: readonly string[] = [
   "x.com",
   "twitter.com",
   "github.com",
+  "twitch.tv",
+  "streamable.com",
 ];
 
 export const LinkPreviewSchema = z.object({
@@ -51,6 +53,8 @@ export const LinkPreviewSchema = z.object({
   imageHeight: z.number().int().nullable(),
   /** The page is a video (shown with a play badge); the card still opens the link. */
   video: z.boolean(),
+  /** The owner lets members play this link inside the chat (23 §9). The client builds the player from `url`. */
+  player: z.boolean(),
 });
 export type LinkPreview = z.infer<typeof LinkPreviewSchema>;
 
@@ -72,6 +76,8 @@ export const LinkPreviewSettingsSchema = z.object({
   /** The only sites fetched (with their subdomains) while `allowAll` is off. */
   allowDomains: z.array(Domain).max(200),
   denyDomains: z.array(Domain).max(200),
+  /** Offer a click-to-play player for links to the built-in video sites. Only while previews are on. */
+  players: z.boolean(),
 });
 export type LinkPreviewSettings = z.infer<typeof LinkPreviewSettingsSchema>;
 export const LinkPreviewSettingsPatchSchema = LinkPreviewSettingsSchema.partial();

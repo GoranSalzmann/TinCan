@@ -15,6 +15,7 @@ const preview = (over: Partial<LinkPreview> = {}): LinkPreview => ({
   imageWidth: 640,
   imageHeight: 320,
   video: false,
+  player: false,
   ...over,
 });
 

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   TURN_CADDY_SITE,
@@ -43,6 +44,22 @@ describe("caddyfile", () => {
     expect(text).toContain('header /assets/* Cache-Control "public, max-age=31536000, immutable"');
     expect(text).toContain("@pwa path /sw.js /manifest.webmanifest");
     expect(text).toContain('header @pwa Cache-Control "no-cache"');
+  });
+
+  it("lets the page frame the built-in video players and nothing else", () => {
+    const frames = / frame-src ([^;]*);/.exec(caddyfile(values))![1]!.split(" ");
+    expect(frames).toEqual([
+      "https://www.youtube-nocookie.com",
+      "https://player.twitch.tv",
+      "https://clips.twitch.tv",
+      "https://player.vimeo.com",
+      "https://streamable.com",
+    ]);
+    const inner = readFileSync(
+      new URL("../../../../deploy/host-caddy/tincan-inner-Caddyfile", import.meta.url),
+      "utf8",
+    );
+    expect(inner).toContain(` frame-src ${frames.join(" ")};`);
   });
 
   it("includes it when an address was given", () => {

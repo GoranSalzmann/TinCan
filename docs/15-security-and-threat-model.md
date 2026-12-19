@@ -128,10 +128,10 @@ See 10 §2 for what it does and does not protect. Additional controls: keys in m
 
 | Header | Value (sketch) |
 |---|---|
-| `Content-Security-Policy` | `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' wss://<host> https://<host>; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'` (tuned during build; Tailwind uses no inline styles at runtime; verify E2EE worker & audio worklet `blob:` needs) |
+| `Content-Security-Policy` | `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; frame-src <the player origins of the built-in video sites, 23 §9>; connect-src 'self' wss://<host> https://<host>; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'` (tuned during build; Tailwind uses no inline styles at runtime; verify E2EE worker & audio worklet `blob:` needs) |
 | `Strict-Transport-Security` | 1 year, includeSubDomains |
 | `X-Content-Type-Options` | `nosniff` |
-| `Referrer-Policy` | `no-referrer` (or `same-origin`) |
+| `Referrer-Policy` | `no-referrer` (or `same-origin`); a video player's frame alone uses `strict-origin-when-cross-origin` (23 §9.3) |
 | `Permissions-Policy` | `camera=(self), microphone=(self), display-capture=(self), geolocation=()` |
 | `Cross-Origin-Opener-Policy` | `same-origin` (isolation not required; OK) |
 | `X-Frame-Options` / `frame-ancestors` | deny |
@@ -139,7 +139,7 @@ See 10 §2 for what it does and does not protect. Additional controls: keys in m
 
 ## 6. Privacy & data protection
 
-- **No telemetry** by default, no third-party requests from clients (no CDNs, no fonts, no analytics, no emoji CDN).
+- **No telemetry** by default, no third-party requests from clients (no CDNs, no fonts, no analytics, no emoji CDN). The one exception is a video player a member starts themself: nothing is requested from the video site before the click (23 §9).
 - Data minimisation: coarse client info in sessions; IPs stored hashed with a rotating salt where retained; configurable retention.
 - User rights (even self-hosted, good practice and GDPR-friendly): export own data (v1.x), delete account (11 §1.9), admin-visible data inventory in docs.
 - Host responsibilities documented: they are the data controller; guidance on privacy notices, backup retention, lawful use.
