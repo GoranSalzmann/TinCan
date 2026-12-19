@@ -6,6 +6,8 @@ The release workflow copies the section for the tagged version into the GitHub R
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-19
+
 ### Added
 
 - **New theme: Speakeasy.** Black stone seamed with gold leaf, and figured mahogany; in light mode, white stone and bleached wood. Pick it under Settings → Appearance.
@@ -261,7 +263,8 @@ First release (1.0.0). There was no public beta. Everything below was built befo
 - One server per community, SQLite only, no desktop or native mobile app, no two-factor login, no email.
 - The host can read text, files and, through the key derivation, voice.
 
-[Unreleased]: https://github.com/GoranSalzmann/TinCan/compare/v2.1.1...HEAD
+[Unreleased]: https://github.com/GoranSalzmann/TinCan/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/GoranSalzmann/TinCan/compare/v2.1.1...v2.2.0
 [2.1.1]: https://github.com/GoranSalzmann/TinCan/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/GoranSalzmann/TinCan/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/GoranSalzmann/TinCan/compare/v1.3.0...v2.0.0
