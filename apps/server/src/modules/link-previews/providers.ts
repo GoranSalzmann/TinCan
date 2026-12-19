@@ -83,4 +83,5 @@ export const IMAGE_HOSTS: readonly string[] = [
   "bsky.app",
   "githubassets.com",
   "githubusercontent.com",
+  "jtvnw.net",
 ];

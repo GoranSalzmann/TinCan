@@ -8,7 +8,7 @@ Six improvements to how attachments and links look in chat. Each says what was c
 ## 1. What stays the same
 
 - Files are served by `GET /api/v1/files/:id/:filename`, authenticated, `nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`. Nothing is served from a third-party origin.
-- The Caddy CSP is **not loosened**: `img-src 'self' data: blob:`, `media-src 'self' blob:`. Link-preview images are re-hosted by the server (§7), so members' browsers never contact a third party.
+- The Caddy CSP is **not loosened** for pictures, media or scripts: `img-src 'self' data: blob:`, `media-src 'self' blob:`. Link-preview images are re-hosted by the server (§8), so showing a message never makes a member's browser contact a third party. The one exception is a video player the member starts (§9), for which `frame-src` lists the built-in video sites.
 - The service worker caches only `/assets/` and `/icons/`; files, previews and the API are never cached on the device (`pwa.test.ts` already pins this).
 - No new native dependency. `sharp` (already used) does all image work. No `ffmpeg`.
 
@@ -99,16 +99,56 @@ The owner turns it on in Server settings. Reasons: 15 §4.3 already says "off by
 
 ### 8.5 Control
 
-- **Owner:** `GET/PATCH /admin/link-previews` (owner only): `enabled`, `allowAll`, `allowDomains`, `denyDomains`. The rule, in one place (`LinkPreviewService.#siteAllowed`):
+- **Owner:** `GET/PATCH /admin/link-previews` (owner only): `enabled`, `allowAll`, `allowDomains`, `denyDomains`, `players` (§9). The rule, in one place (`LinkPreviewService.#siteAllowed`):
   1. A host on the **deny list** (or a subdomain of an entry) is never fetched.
   2. Otherwise, with `allowAll` **off** (the default), only hosts on the **allow list** (or their subdomains) are fetched. An empty list allows nothing; it never means "everything".
   3. `allowAll` **on** is the only way to switch the allow list off; the settings page shows a warning when it is ticked.
   4. Matching is on the lower-case, punycode host name that the URL parser produces: `youtube.com` covers `m.youtube.com` and `youtube.com.` but not `notyoutube.com`, `youtube.com.evil.example`, `xn--` look-alikes or `youtube.com@evil.example` (whose host is `evil.example`). List entries must be ASCII (IDN names are entered in their `xn--` form).
-- **Default allow list** (`LINK_PREVIEW_DEFAULT_ALLOW` in `packages/shared`, shipped in code, shown in Server settings, restorable with "Restore defaults"): `youtube.com, youtu.be, youtube-nocookie.com, vimeo.com, soundcloud.com, spotify.com, bsky.app, x.com, twitter.com, github.com`. The list in force is the default from the start (also while previews are off), so switching previews on never means "all sites".
-- **Where the rule applies.** *Page* fetches: the posted address **and every redirect hop** (checked before DNS is even asked). *Built-in provider endpoints* (`www.youtube.com/oembed`, `publish.twitter.com`, `embed.bsky.app`, `open.spotify.com`, `vimeo.com/api`, `soundcloud.com/oembed`): the host is a constant in code, used only after the posted link itself passed the rule, so it needs no list entry; every hop must stay on that host or on an allowed one. *Discovered oEmbed links*: the same rule as pages, every hop. *Preview images*: the deny list always, then the allow list or a built-in list of picture hosts of the default sites (`ytimg.com, ggpht.com, vimeocdn.com, sndcdn.com, scdn.co, twimg.com, bsky.app, githubassets.com, githubusercontent.com`), so a YouTube card gets its thumbnail without the owner listing `ytimg.com`. This is the one place a host outside the list is contacted; it is only reached from a page that was allowed, and with `allowAll` off a page can name only those hosts.
+- **Default allow list** (`LINK_PREVIEW_DEFAULT_ALLOW` in `packages/shared`, shipped in code, shown in Server settings, restorable with "Restore defaults"): `youtube.com, youtu.be, youtube-nocookie.com, vimeo.com, soundcloud.com, spotify.com, bsky.app, x.com, twitter.com, github.com, twitch.tv, streamable.com`. The list in force is the default from the start (also while previews are off), so switching previews on never means "all sites".
+- **Where the rule applies.** *Page* fetches: the posted address **and every redirect hop** (checked before DNS is even asked). *Built-in provider endpoints* (`www.youtube.com/oembed`, `publish.twitter.com`, `embed.bsky.app`, `open.spotify.com`, `vimeo.com/api`, `soundcloud.com/oembed`): the host is a constant in code, used only after the posted link itself passed the rule, so it needs no list entry; every hop must stay on that host or on an allowed one. *Discovered oEmbed links*: the same rule as pages, every hop. *Preview images*: the deny list always, then the allow list or a built-in list of picture hosts of the default sites (`ytimg.com, ggpht.com, vimeocdn.com, sndcdn.com, scdn.co, twimg.com, bsky.app, githubassets.com, githubusercontent.com, jtvnw.net`), so a YouTube card gets its thumbnail without the owner listing `ytimg.com`. This is the one place a host outside the list is contacted; it is only reached from a page that was allowed, and with `allowAll` off a page can name only those hosts.
 - **Per message:** the author or anyone with `MANAGE_MESSAGES` can remove previews (`DELETE …/messages/:id`); stored in `link_preview_suppressed`, honoured for everyone. A removal by someone other than the author writes an audit entry `message.preview.remove`. Writing `<https://…>` in a message (angle brackets) also suppresses a preview, as in other chat apps.
 - Cache: positive 24 h, negative (no metadata, blocked, error) 1 h; a daily job removes expired rows and unreferenced images. The cache is keyed by URL, shared between members; a preview carries no member data.
 
-## 9. Open questions for the owner
+## 9. Video players
+
+Links to a few video sites can be played inside the message. The player is the site's own, in a frame, and is created only when a member presses play.
+
+### 9.1 Which sites
+
+| Site | Links | Why |
+|---|---|---|
+| YouTube | `watch`, `youtu.be`, Shorts, `live`, `embed`; `t`/`start` times | The most posted video site; has a reduced-cookie host (`youtube-nocookie.com`) |
+| Twitch | channels, recordings (`?t=`), clips | Live streams and clips |
+| Vimeo | videos, unlisted links with their hash, channels, groups, showcases; `#t=` | Common, documented, and honours `dnt=1` |
+| Streamable | videos | Short clips without an account, often posted in group chats |
+
+Left out: **Dailymotion** (its current player address needs an id tied to a partner account), **PeerTube** (any host, so it cannot be a fixed `frame-src`), playlists, and audio sites. A link that is not recognised keeps the ordinary card.
+
+### 9.2 From link to player
+
+- `parseVideoEmbed` (`packages/shared/src/videoembed.ts`) compares the whole host name with a fixed list (no suffixes or patterns), refuses credentials and ports, and takes out an id that must pass a strict pattern. `videoEmbedSrc` builds the frame address from that id alone. Neither the posted address nor anything a provider returns (oEmbed `html`) is ever a frame address.
+- The server says whether a player may be shown (`player` on each preview); the browser parses the link again itself. `player` is computed on every answer and not cached, so the owner's settings apply at once.
+- The server fetches nothing for a player, so the allow list does not matter for it: a recognised link on a site that is not listed, or whose page could not be read, gets a bare card with a play button. The **deny list wins**, for the link's host and for the site's own domains (denying `youtube.com` also covers `youtu.be` players). Removing a message's previews removes its players.
+- **Twitch** needs the page's host name in `parent`. It is read from the address bar, so it fits any domain. Twitch refuses IP addresses and plain `http` (except `localhost`); there the link keeps its ordinary card.
+
+### 9.3 Privacy and the frame
+
+- Before the click: the picture comes from this server and nothing is requested from the site. The card says in words that playing contacts it. After the click the site sees the member's IP address, browser and this server's origin, and may set its own cookies.
+- `sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation"`: the frame is on another origin, so `allow-same-origin` gives it its own storage and nothing of ours. No top navigation, forms, downloads or modal dialogs. `allow="autoplay; encrypted-media; fullscreen; picture-in-picture"`: no camera, microphone or screen.
+- `referrerpolicy="strict-origin-when-cross-origin"` on the frame only (YouTube refuses to play without a referrer, error 153); the page stays `no-referrer`. The site learns the origin, never the channel.
+- `frame-src` lists the five player origins (`VIDEO_FRAME_ORIGINS`), written by `tincan init`. A Caddyfile from before this has none, so the browser refuses the frame; the card notices (`securitypolicyviolation`), says so and keeps the link.
+
+### 9.4 Behaviour
+
+- One thing plays at a time, together with uploaded audio and video (§5). A site's player cannot be paused from outside, so it is closed.
+- Keyboard: the play button is a button; after starting, focus is on the player's group, Tab goes into the player, and *Close player* returns focus to the play button. While focus is inside the frame its keys belong to the site, so push-to-talk does not work until you click back into Tin Can.
+- Nothing of ours is drawn over a player (YouTube and Twitch forbid it). On a phone the card uses the full width. The minimum heights of YouTube (200 px) and Twitch (300 px) are kept; Twitch also asks for 400 px of width, which a phone held upright does not have.
+
+### 9.5 Limits
+
+- Twitch serves only generic page details for recordings and clips, so those cards are titled "Twitch".
+- Existing servers: players are on when link previews are on. The owner's switch is `players`.
+
+## 10. Open questions for the owner
 
 See 18 §T: the default for link previews, whether to allow YouTube/X lookups at all by default once enabled, the 8 MiB animation threshold, whether to generate video posters server-side with `ffmpeg` later (adds a native dependency in the Docker image).

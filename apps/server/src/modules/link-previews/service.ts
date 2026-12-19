@@ -10,6 +10,8 @@ import {
   LINK_PREVIEW_DEFAULT_ALLOW,
   type LinkPreview,
   type LinkPreviewSettings,
+  parseVideoEmbed,
+  VIDEO_PROVIDERS,
 } from "@tincan/shared";
 import type { Storage } from "@tincan/storage";
 import type { EventBus } from "../../framework/events.js";
@@ -78,6 +80,7 @@ export const DEFAULT_SETTINGS: LinkPreviewSettings = {
   allowAll: false,
   allowDomains: [...LINK_PREVIEW_DEFAULT_ALLOW],
   denyDomains: [],
+  players: true,
 };
 
 export interface LinkPreviewsDeps {
@@ -143,6 +146,8 @@ export class LinkPreviewService implements LinkPreviewApi {
           ? v.allowDomains.map(String)
           : [...LINK_PREVIEW_DEFAULT_ALLOW],
         denyDomains: Array.isArray(v.denyDomains) ? v.denyDomains.map(String) : [],
+        // Settings stored before players existed have no value.
+        players: v.players !== false,
       };
     } catch {
       this.#d.log.warn("link-previews: stored settings could not be read; previews stay off");
@@ -166,6 +171,7 @@ export class LinkPreviewService implements LinkPreviewApi {
         allowAll: next.allowAll,
         allow: next.allowDomains.length,
         deny: next.denyDomains.length,
+        players: next.players,
       },
     });
     return this.settings();
@@ -197,6 +203,19 @@ export class LinkPreviewService implements LinkPreviewApi {
     );
   }
 
+  /**
+   * The name of the video site whose player may be shown for a link, or null. Nothing is fetched by this server for
+   * a player, so the allow list does not matter here; the deny list does, for the link and for the site's domains.
+   */
+  #playerSite(url: string): string | null {
+    if (!this.#settings.enabled || !this.#settings.players) return null;
+    const embed = parseVideoEmbed(url);
+    if (!embed) return null;
+    const { name, domains } = VIDEO_PROVIDERS[embed.provider];
+    const hosts = [new URL(url).hostname, ...domains];
+    return this.#settings.denyDomains.some((d) => hosts.some((h) => domainMatches(h, d))) ? null : name;
+  }
+
   // ---- per message ---------------------------------------------------------------------------
 
   async #messageFor(userId: string, messageId: string) {
@@ -216,9 +235,29 @@ export class LinkPreviewService implements LinkPreviewApi {
       .where("message_id", "=", messageId)
       .executeTakeFirst();
     if (hidden) return [];
-    const urls = extractPreviewUrls(m.content).filter((u) => this.allowed(u));
-    const found = await Promise.all(urls.map((u) => this.#lookup(userId, u).catch(() => null)));
+    const found = await Promise.all(
+      extractPreviewUrls(m.content).map(
+        async (u) => (await this.preview(userId, u).catch(() => null)) ?? this.#playerOnly(u),
+      ),
+    );
     return found.filter((p): p is LinkPreview => p !== null);
+  }
+
+  /** A card without page details, for a video that can be played although its page was not or could not be read. */
+  #playerOnly(url: string): LinkPreview | null {
+    const siteName = this.#playerSite(url);
+    if (!siteName) return null;
+    return {
+      url,
+      siteName,
+      title: null,
+      description: null,
+      image: null,
+      imageWidth: null,
+      imageHeight: null,
+      video: true,
+      player: true,
+    };
   }
 
   async remove(userId: string, messageId: string): Promise<void> {
@@ -292,7 +331,7 @@ export class LinkPreviewService implements LinkPreviewApi {
   #fromRow(url: string, r: LinkPreviewTables["link_preview_cache"]): LinkPreview | null {
     if (r.ok !== 1 || !r.data) return null;
     const s = JSON.parse(r.data) as Stored;
-    return { url, ...s, image: r.image_hash };
+    return { url, ...s, image: r.image_hash, player: this.#playerSite(url) !== null };
   }
 
   async #fetchAndStore(url: string, hash: string): Promise<LinkPreview | null> {

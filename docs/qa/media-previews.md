@@ -48,7 +48,7 @@ Design: [23](../23-media-previews.md). Security review: [media-previews-review.m
 - [ ] **(you)** A YouTube link shows title, channel and thumbnail; an X/Twitter link shows the post text (if X still answers without a key) or no card.
 - [ ] `<https://…>` in angle brackets, or a link inside a code span, gets no card.
 - [ ] A link to `http://127.0.0.1:…`, `http://192.168.x.x`, `http://169.254.169.254/` or `http://[::1]/` gets no card.
-- [ ] The **Allowed sites** box already holds the ten default sites before previews were ever switched on; the note says only these and their subdomains are visited; **Restore defaults** brings the list back after an edit.
+- [ ] The **Allowed sites** box already holds the twelve default sites before previews were ever switched on; the note says only these and their subdomains are visited; **Restore defaults** brings the list back after an edit.
 - [ ] With the default list, a link to a site that is not on it (for example a news site) gets no card and the server makes no request to it; a `github.com` and a `m.youtube.com` link do.
 - [ ] Emptying the list says "no site gets a preview" and no link gets a card. Ticking **Allow all sites** shows the red warning and greys out the list; unticking returns to the list.
 - [ ] "Never these sites" with a listed domain removes its cards (the deny list wins).
@@ -57,6 +57,20 @@ Design: [23](../23-media-previews.md). Security review: [media-previews-review.m
 - [ ] The author's and a moderator's **✕** removes the card for everyone; a moderator's removal appears in the audit log as `message.preview.remove`. A member without Manage messages sees no ✕ on someone else's message.
 - [ ] Turning previews off again hides all cards after a reload.
 - [ ] Turning the setting on or off writes `linkpreviews.settings` in the audit log.
+
+## G2. Video players
+
+Run on 2026-12-19 in Chromium against a production build behind the generated headers, on `http://localhost`, with real links. Rows without a tick were not run.
+
+- [x] YouTube (`watch` with `t=60`, and a `/shorts/` address), Vimeo (`#t=10s`), Streamable, and Twitch live channel, recording (`?t=`) and clip play inside the message.
+- [x] Before the click the browser's network list shows no request to another host.
+- [x] Keyboard: Enter on the play button, Tab into the player, *Close player*, focus back on the play button.
+- [x] 375 px wide: no sideways scrolling, player inside the card.
+- [x] A Caddyfile without `frame-src`: pressing play shows "not set up to show …" and the link stays.
+- [x] `https://youtube.com.evil.example/watch?v=…` gets no card and no player.
+- [ ] **(you)** Twitch on the real `https` domain.
+- [ ] A running YouTube live stream, a real vertical Short, an unlisted Vimeo link.
+- [ ] Firefox, Safari, an iPhone and an Android phone; a screen reader.
 
 ## H. Device and cache
 

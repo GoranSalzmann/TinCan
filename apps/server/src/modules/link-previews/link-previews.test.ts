@@ -2,7 +2,7 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import sharp from "sharp";
-import { extractPreviewUrls, LINK_PREVIEW_DEFAULT_ALLOW } from "@tincan/shared";
+import { extractPreviewUrls, LINK_PREVIEW_DEFAULT_ALLOW, type LinkPreview } from "@tincan/shared";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { startTestServer, type TestServer, type TestUser } from "../../testing/harness.js";
 import type { LinkPreviewApi } from "./api.js";
@@ -566,6 +566,7 @@ describe("link previews in a running server", () => {
       allowAll: false,
       allowDomains: [...LINK_PREVIEW_DEFAULT_ALLOW],
       denyDomains: [],
+      players: true,
     });
     expect((await call(owner).get("/capabilities")).body.features["link-previews"]).toEqual({
       enabled: false,
@@ -684,6 +685,8 @@ describe("link previews in a running server", () => {
       "x.com",
       "twitter.com",
       "github.com",
+      "twitch.tv",
+      "streamable.com",
     ]);
     // First enable: only `enabled` is sent; the list in force is the default and "all sites" stays off.
     const r = await call(owner).patch("/admin/link-previews", { enabled: true });
@@ -692,6 +695,7 @@ describe("link previews in a running server", () => {
       allowAll: false,
       allowDomains: [...LINK_PREVIEW_DEFAULT_ALLOW],
       denyDomains: [],
+      players: true,
     });
     // The local test site is not on the list, so nothing is fetched for it.
     const id = await say(ann.token, link("/article"));
@@ -731,6 +735,61 @@ describe("link previews in a running server", () => {
     expect(p.title).toBe("Card");
     expect(p.image).toBeNull(); // cdn.other.example is neither listed nor a built-in picture host
     expect(hits.get("/pic.png")).toBeUndefined();
+  });
+
+  it("offers a player for known video links without fetching anything for it", async () => {
+    const twitch = "https://www.twitch.tv/somechannel";
+    const id = await say(ann.token, `${twitch} https://www.twitch.tv/directory ${link("/article")}`);
+    const previews = async () =>
+      (await call(bo.token).get(`/link-previews/messages/${id}`)).body.previews as LinkPreview[];
+    // Off with the previews themselves.
+    expect(await previews()).toEqual([]);
+    // Not on the allow list: this server asks nobody, and the card has only what the link says.
+    await enable({ allowAll: false, allowDomains: ["pages.test"] });
+    const [video, page, ...rest] = await previews();
+    expect(video).toEqual({
+      url: twitch,
+      siteName: "Twitch",
+      title: null,
+      description: null,
+      image: null,
+      imageWidth: null,
+      imageHeight: null,
+      video: true,
+      player: true,
+    });
+    expect(page).toMatchObject({ url: link("/article"), player: false });
+    expect(rest).toEqual([]);
+    expect([...hits.keys()].sort()).toEqual(["/article", "/pic.png"]);
+    // The owner's switch and the deny list both win.
+    await enable({ allowAll: false, allowDomains: ["pages.test"], players: false });
+    expect((await previews()).map((p) => p.url)).toEqual([link("/article")]);
+    await enable({
+      allowAll: false,
+      allowDomains: ["pages.test"],
+      players: true,
+      denyDomains: ["twitch.tv"],
+    });
+    expect((await previews()).map((p) => p.url)).toEqual([link("/article")]);
+  });
+
+  it("denies a site's player under every name of the site", async () => {
+    const id = await say(ann.token, "https://youtu.be/M7lc1UVf-VE");
+    const count = async () =>
+      (await call(bo.token).get(`/link-previews/messages/${id}`)).body.previews.length as number;
+    await enable({ allowAll: false, allowDomains: [] });
+    expect(await count()).toBe(1);
+    await enable({ allowAll: false, allowDomains: [], denyDomains: ["youtube.com"] });
+    expect(await count()).toBe(0);
+  });
+
+  it("honours a removal for a card that only has a player", async () => {
+    await enable({ allowAll: false, allowDomains: [] });
+    const id = await say(ann.token, "https://vimeo.com/76979871");
+    const path = `/link-previews/messages/${id}`;
+    expect((await call(bo.token).get(path)).body.previews).toHaveLength(1);
+    expect((await call(ann.token).del(path)).status).toBe(204);
+    expect((await call(bo.token).get(path)).body.previews).toEqual([]);
   });
 
   it("limits fetches per person", async () => {

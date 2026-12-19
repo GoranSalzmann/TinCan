@@ -45,12 +45,23 @@ export function usePrefersReducedMotion(): boolean {
   return reduced;
 }
 
-let current: HTMLMediaElement | null = null;
+/** Something that plays: an audio or video element, or an embedded player that can only be closed. */
+export interface Playable {
+  readonly paused: boolean;
+  pause(): void;
+}
+
+let current: Playable | null = null;
 
 /** Starting one player pauses the one that was playing (23 §5). Call from the `play` handler. */
-export function claimPlayback(el: HTMLMediaElement): void {
+export function claimPlayback(el: Playable): void {
   if (current && current !== el && !current.paused) current.pause();
   current = el;
+}
+
+/** Forgets a player that has gone away. */
+export function releasePlayback(el: Playable): void {
+  if (current === el) current = null;
 }
 
 /** Wires `claimPlayback` to an audio or video element and lets go of it when the element goes away. */
@@ -62,7 +73,7 @@ export function useExclusivePlayback(ref: RefObject<HTMLMediaElement | null>, en
     el.addEventListener("play", onPlay);
     return () => {
       el.removeEventListener("play", onPlay);
-      if (current === el) current = null;
+      releasePlayback(el);
     };
   }, [ref, enabled]);
 }

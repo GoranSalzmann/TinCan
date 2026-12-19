@@ -29,6 +29,7 @@ export function LinkPreviewsCard() {
   const [allowAll, setAllowAll] = useState(false);
   const [allow, setAllow] = useState(LINK_PREVIEW_DEFAULT_ALLOW.join(JOIN));
   const [deny, setDeny] = useState("");
+  const [players, setPlayers] = useState(true);
 
   useEffect(() => {
     if (!featureOn) return;
@@ -39,6 +40,7 @@ export function LinkPreviewsCard() {
         setAllowAll(s.allowAll);
         setAllow(s.allowDomains.join("\n"));
         setDeny(s.denyDomains.join("\n"));
+        setPlayers(s.players);
         setLoaded(true);
       })
       .catch(toastError);
@@ -57,7 +59,13 @@ export function LinkPreviewsCard() {
           e.preventDefault();
           if (bad) return;
           void api
-            .setLinkPreviewSettings({ enabled, allowAll, allowDomains: allowList, denyDomains: denyList })
+            .setLinkPreviewSettings({
+              enabled,
+              allowAll,
+              allowDomains: allowList,
+              denyDomains: denyList,
+              players,
+            })
             .then((s) => {
               const caps = useSession.getState().capabilities;
               if (caps)
@@ -83,6 +91,13 @@ export function LinkPreviewsCard() {
           checked={enabled}
           disabled={!loaded}
           onChange={setEnabled}
+        />
+        <SwitchRow
+          label={t("settings.linkPreviews.players")}
+          description={t("settings.linkPreviews.playersHint")}
+          checked={players}
+          disabled={!loaded || !enabled}
+          onChange={setPlayers}
         />
         <fieldset className="m-0 flex min-w-0 flex-col gap-3 border-0 px-5 py-4">
           <legend className="float-start mb-0.5 text-sm font-medium">

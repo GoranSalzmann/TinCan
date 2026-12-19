@@ -6,6 +6,24 @@ The release workflow copies the section for the tagged version into the GitHub R
 
 ## [Unreleased]
 
+### Before you upgrade
+
+- **Video players need one Caddyfile change** on servers set up before this version (`tincan init` writes it for new ones). Without it nothing breaks: pressing play says this server is not set up for it, and the link still opens. In your `Caddyfile`, find the `Content-Security-Policy` line and insert this text right after `font-src 'self'; `:
+
+  ```
+  frame-src https://www.youtube-nocookie.com https://player.twitch.tv https://clips.twitch.tv https://player.vimeo.com https://streamable.com;
+  ```
+
+  If you edit it before upgrading, the upgrade's `docker compose up -d` loads it with the new web image; if you edit it afterwards, run `docker compose up -d --force-recreate caddy`.
+
+### Added
+
+- **Videos play inside the chat.** Links to YouTube (videos, Shorts, live), Twitch (channels, recordings, clips), Vimeo and Streamable get a play button on their link preview, and start times in the link are kept. Nothing is loaded from the video site until a member presses play; from then on that site sees the member's address, and the card says so. Players come with link previews, so they are there only while the owner has those on. They can be switched off on their own under Server settings → Link previews, and the "never these sites" list applies to them too. If you already use link previews, players are on after the upgrade. Twitch plays only on servers reached over `https` by name, not by IP address.
+
+### Changed
+
+- **Link previews**: `twitch.tv` and `streamable.com` are on the default list of allowed sites. A list you have saved is not changed; "Restore defaults" picks them up.
+
 ## [2.2.0] - 2026-12-19
 
 ### Added

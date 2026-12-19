@@ -647,7 +647,7 @@ Planning only, no product code; a post-1.0 proposal (17 M8). Recommended decisio
 | Q-W7 | Direct URLs on any host | Proposed: no (22 D7) |
 | Q-W8 | Review budget for `safe-fetch` | Needs the owner (22 D8) |
 | T35 | `CHANNEL_SCOPED` is the contiguous mask of bits 0 to 14, all taken; new channel-scoped bits (27 to 30) need it to become an explicit set | To do in W0 (20 §5.2) |
-| T36 | Referrer-Policy `no-referrer` (15 §5) conflicts with YouTube's Referer requirement (error 153); proposed fix is a per-iframe `referrerpolicy`, unverified that the API honours it | Spike S3 |
+| T36 | Referrer-Policy `no-referrer` (15 §5) conflicts with YouTube's Referer requirement (error 153); proposed fix is a per-iframe `referrerpolicy`, confirmed for a plain embed on 2026-12-19 (23 §9.3), still unverified for the IFrame API | Spike S3 |
 | T37 | Generated Caddy CSP needs per-provider entries and a way to regenerate it from config (`tincan config apply`); doctor must compare header and config | W0, W2 |
 | T38 | The file route has no `Range` support (chunked, no `Content-Length`, 07 M2 note); needed for uploaded video | Spike S6, W3 |
 | T39 | `UploadsApi` needs claim/release so a queued file is not collected as an orphan | W3 |
@@ -672,8 +672,10 @@ Design in [23](23-media-previews.md); checks in [qa/media-previews.md](qa/media-
 - S-5 Text excerpts are made at upload time and stored with the attachment (600 characters / 8 lines), not read by each viewer.
 - S-6 The 8 MiB animation threshold and the 1 GiB inline video limit are constants in the web client, not owner settings.
 - S-7 X/Twitter previews use `publish.twitter.com/oembed` without a key; X can change that at any time, and then the message just has no card.
-- S-9 **Default allow list** (owner decision): `youtube.com, youtu.be, youtube-nocookie.com, vimeo.com, soundcloud.com, spotify.com, bsky.app, x.com, twitter.com, github.com`, subdomains included, shown and restorable in Server settings; "allow all sites" is a separate, warned switch; picture hosts of these sites are fetched without being listed (23 §8.5).
+- S-9 **Default allow list** (owner decision): `youtube.com, youtu.be, youtube-nocookie.com, vimeo.com, soundcloud.com, spotify.com, bsky.app, x.com, twitter.com, github.com` (`twitch.tv` and `streamable.com` added 2026-12-19 with the video players), subdomains included, shown and restorable in Server settings; "allow all sites" is a separate, warned switch; picture hosts of these sites are fetched without being listed (23 §8.5).
 - S-8 Preview data is fetched when a member views a message, not when it is posted, so a link nobody opens is never fetched; the cost is the first viewer waits a moment.
+
+- S-10 **Video players** (2026-12-19, 23 §9): YouTube, Twitch, Vimeo and Streamable, click to play. They come with link previews and have their own owner switch, on by default, so a server that already uses previews gets them with the upgrade. `frame-src` in the Caddyfile lists all four sites whether or not the switch is on (the header is static; the switch decides whether a frame is ever made).
 
 ### Not done or not verified
 

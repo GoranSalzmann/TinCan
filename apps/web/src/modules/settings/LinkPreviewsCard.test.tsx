@@ -11,6 +11,7 @@ const defaults: LinkPreviewSettings = {
   allowAll: false,
   allowDomains: [...LINK_PREVIEW_DEFAULT_ALLOW],
   denyDomains: [],
+  players: true,
 };
 
 beforeEach(() => {
@@ -44,6 +45,7 @@ describe("link previews card", () => {
       allowAll: false,
       allowDomains: [...LINK_PREVIEW_DEFAULT_ALLOW],
       denyDomains: [],
+      players: true,
     });
   });
 
@@ -74,5 +76,23 @@ describe("link previews card", () => {
     fireEvent.change(allowBox(), { target: { value: "not a domain!" } });
     expect(screen.getAllByRole("alert")[0]).toHaveTextContent(/Not a site name/);
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+
+  it("can switch the video players off, only while previews are on", async () => {
+    vi.spyOn(api, "linkPreviewSettings").mockResolvedValue(defaults);
+    const save = vi
+      .spyOn(api, "setLinkPreviewSettings")
+      .mockImplementation((body) => Promise.resolve({ ...defaults, ...body }));
+    render(<LinkPreviewsCard />);
+    const players = screen.getByRole("switch", { name: "Play videos inside the chat" });
+    const enable = screen.getByRole("switch", { name: "Show previews of links in messages" });
+    await waitFor(() => expect(enable).toBeEnabled());
+    expect(players).toBeDisabled();
+    fireEvent.click(enable);
+    expect(players).toBeEnabled();
+    fireEvent.click(players);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    expect(save.mock.calls[0]![0]).toMatchObject({ enabled: true, players: false });
   });
 });

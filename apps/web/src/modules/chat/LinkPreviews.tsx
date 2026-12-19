@@ -6,6 +6,7 @@ import { api, linkPreviewImageUrl } from "../../core/api/client.js";
 import { useT } from "../../core/i18n/index.js";
 import { useSession } from "../../core/session/store.js";
 import { toastError } from "../../ui/toast.js";
+import { useVideoPlayer, VideoFrame, VideoPlayButton } from "./VideoPlayer.js";
 
 /** Previews already asked for, so a message scrolled out and back does not ask again. Keyed by id and text. */
 const asked = new Map<string, Promise<LinkPreview[]>>();
@@ -95,19 +96,21 @@ export function PreviewCard({
       return p.url;
     }
   }, [p.url]);
-  const title = p.title ?? host;
+  const player = useVideoPlayer(p);
+  // A video whose page was not read has no title; its address says more than the host alone (a channel name).
+  const title = p.title ?? (player.src ? p.url.replace(/^https?:\/\/(www\.)?/i, "") : host);
   const w = p.imageWidth ? Math.min(p.imageWidth, 360) : null;
   const h = p.imageWidth && p.imageHeight && w ? Math.round((p.imageHeight * w) / p.imageWidth) : null;
   return (
     <article
       aria-label={t("link.preview.label", { title })}
-      className="relative my-1 flex max-w-md flex-col gap-1 rounded-md border border-border border-s-4 border-s-accent bg-bg-sidebar p-3"
+      className={`relative my-1 flex flex-col gap-1 rounded-md border border-border border-s-4 border-s-accent bg-bg-sidebar p-3 ${player.playing ? "max-w-xl max-sm:-ms-13" : "max-w-md"}`}
     >
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <div className="truncate text-xs text-text-muted">
             {p.siteName ?? host}
-            {p.video ? ` · ${t("link.preview.video")}` : ""}
+            {p.video || player.src ? ` · ${t("link.preview.video")}` : ""}
           </div>
           {/* Text from another site: always a text node, never markup. */}
           <a
@@ -132,7 +135,15 @@ export function PreviewCard({
         ) : null}
       </div>
       {p.description ? <p className="m-0 line-clamp-3 text-sm break-words">{p.description}</p> : null}
-      {p.image ? (
+      {player.playing ? (
+        <VideoFrame player={player} title={title} />
+      ) : player.src ? (
+        <VideoPlayButton
+          player={player}
+          title={title}
+          image={p.image ? { src: linkPreviewImageUrl(p.image), width: w, height: h } : null}
+        />
+      ) : p.image ? (
         <a
           href={p.url}
           target="_blank"
