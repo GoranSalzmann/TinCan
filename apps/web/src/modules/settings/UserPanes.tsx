@@ -8,7 +8,9 @@ import { useT, type MessageKey } from "../../core/i18n/index.js";
 import { requestNotificationPermission, useNotificationPermission } from "../../core/notifications.js";
 import { usePushState } from "../../core/push.js";
 import { useFeature, useSession } from "../../core/session/store.js";
-import { playSfx, useSfxPrefs, type SfxCategory } from "../../core/sfx/sfx.js";
+import { playSfx, useSfxPrefs } from "../../core/sfx/sfx.js";
+import type { SfxCategory } from "../../core/sfx/sounds.js";
+import { SfxThemePicker } from "./SfxThemePicker.js";
 import { memberName, useCommunity } from "../../core/state/community.js";
 import { FONTS, SKIN_NAMES, SKINS, type SkinName } from "../../theme/tokens.js";
 import { useAppearance, type ThemePreference } from "../../theme/store.js";
@@ -489,6 +491,7 @@ function SoundsSection() {
           }
         />
       </Panel>
+      <SfxThemePicker />
       <Panel label={t("sfx.categories")}>
         <div className="meta px-5 pt-3 pb-1 text-text-muted">{t("sfx.categories")}</div>
         {SFX_CATEGORIES.map((c) => (

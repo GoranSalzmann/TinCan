@@ -1,106 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { create } from "zustand";
+import { SOUNDS, type SfxCategory, type SfxName } from "./sounds.js";
+import { render } from "./synth.js";
+import { SFX_THEME_NAMES, SFX_THEMES, type SfxThemeName } from "./themes/index.js";
 
 /**
- * Interface sounds. Every sound is synthesised with WebAudio from a few short notes, so there are no asset files to
- * ship, license or cache. Sounds are grouped in categories the person can switch off one by one; the choice stays in
- * this browser (localStorage), like the device ids, because what is pleasant depends on the room and the headset.
+ * Plays the interface sounds. The theme, the volume and a switch per category stay in this browser (localStorage), like
+ * the device ids, because what is pleasant depends on the room and the headset.
  */
-export type SfxCategory = "messages" | "voice" | "controls" | "alerts";
 
-export type SfxName =
-  | "message"
-  | "mention"
-  | "voiceJoin"
-  | "voiceLeave"
-  | "peerJoin"
-  | "peerLeave"
-  | "muteOn"
-  | "muteOff"
-  | "deafenOn"
-  | "deafenOff"
-  | "shareStart"
-  | "shareStop"
-  | "disconnected"
-  | "nudge"
-  | "error";
-
-interface Note {
-  /** Frequency in Hz. */
-  f: number;
-  /** Start offset in seconds. */
-  at: number;
-  /** Length in seconds, including the release. */
-  dur: number;
-  /** Peak gain before the master volume, 0…1. */
-  gain: number;
-  type?: OscillatorType;
-}
-
-interface Recipe {
-  category: SfxCategory;
-  notes: readonly Note[];
-}
-
-const n = (f: number, at: number, dur: number, gain = 0.5, type: OscillatorType = "sine"): Note => ({
-  f,
-  at,
-  dur,
-  gain,
-  type,
-});
-
-/** Rising pairs mean "on / arrived", falling pairs mean "off / gone". Pitches sit around A5 and stay soft. */
-export const RECIPES: Record<SfxName, Recipe> = {
-  message: { category: "messages", notes: [n(784, 0, 0.12, 0.4), n(1047, 0.07, 0.16, 0.4)] },
-  mention: {
-    category: "messages",
-    notes: [n(880, 0, 0.12, 0.5), n(1175, 0.08, 0.12, 0.5), n(1568, 0.16, 0.22, 0.5)],
-  },
-  voiceJoin: {
-    category: "voice",
-    notes: [n(523, 0, 0.14, 0.5), n(659, 0.1, 0.14, 0.5), n(784, 0.2, 0.24, 0.5)],
-  },
-  voiceLeave: {
-    category: "voice",
-    notes: [n(784, 0, 0.14, 0.5), n(659, 0.1, 0.14, 0.5), n(523, 0.2, 0.24, 0.5)],
-  },
-  peerJoin: { category: "voice", notes: [n(659, 0, 0.1, 0.35), n(880, 0.07, 0.16, 0.35)] },
-  peerLeave: { category: "voice", notes: [n(659, 0, 0.1, 0.35), n(494, 0.07, 0.16, 0.35)] },
-  muteOn: { category: "controls", notes: [n(740, 0, 0.07, 0.35), n(494, 0.05, 0.1, 0.35)] },
-  muteOff: { category: "controls", notes: [n(494, 0, 0.07, 0.35), n(740, 0.05, 0.1, 0.35)] },
-  deafenOn: {
-    category: "controls",
-    notes: [n(740, 0, 0.07, 0.35), n(554, 0.06, 0.07, 0.35), n(392, 0.12, 0.12, 0.35)],
-  },
-  deafenOff: {
-    category: "controls",
-    notes: [n(392, 0, 0.07, 0.35), n(554, 0.06, 0.07, 0.35), n(740, 0.12, 0.12, 0.35)],
-  },
-  shareStart: {
-    category: "controls",
-    notes: [n(587, 0, 0.09, 0.35, "triangle"), n(880, 0.07, 0.15, 0.35, "triangle")],
-  },
-  shareStop: {
-    category: "controls",
-    notes: [n(880, 0, 0.09, 0.35, "triangle"), n(587, 0.07, 0.15, 0.35, "triangle")],
-  },
-  disconnected: {
-    category: "alerts",
-    notes: [
-      n(440, 0, 0.16, 0.45, "triangle"),
-      n(330, 0.14, 0.16, 0.45, "triangle"),
-      n(247, 0.28, 0.3, 0.45, "triangle"),
-    ],
-  },
-  nudge: {
-    category: "alerts",
-    notes: [n(988, 0, 0.08, 0.5, "triangle"), n(988, 0.12, 0.08, 0.5, "triangle"), n(1319, 0.24, 0.18, 0.5)],
-  },
-  error: { category: "alerts", notes: [n(311, 0, 0.1, 0.4, "triangle"), n(233, 0.09, 0.2, 0.4, "triangle")] },
-};
+/** Gain for a volume setting 0…1. Follows perceived loudness better than a line, without making the lower half useless. */
+export const volumeGain = (volume: number): number => volume ** 1.5;
 
 export interface SfxPrefs {
+  theme: SfxThemeName;
   enabled: boolean;
   /** Master volume 0…1. */
   volume: number;
@@ -108,6 +21,7 @@ export interface SfxPrefs {
 }
 
 export const DEFAULT_SFX_PREFS: SfxPrefs = {
+  theme: "felt",
   enabled: true,
   volume: 0.5,
   categories: { messages: true, voice: true, controls: true, alerts: true },
@@ -122,6 +36,7 @@ export function parsePrefs(raw: string | null): SfxPrefs {
     const volume =
       typeof p.volume === "number" && Number.isFinite(p.volume) ? p.volume : DEFAULT_SFX_PREFS.volume;
     return {
+      theme: SFX_THEME_NAMES.includes(p.theme as SfxThemeName) ? p.theme! : DEFAULT_SFX_PREFS.theme,
       enabled: typeof p.enabled === "boolean" ? p.enabled : DEFAULT_SFX_PREFS.enabled,
       volume: Math.min(1, Math.max(0, volume)),
       categories: { ...DEFAULT_SFX_PREFS.categories, ...(p.categories ?? {}) },
@@ -164,28 +79,104 @@ export const useSfxPrefs = create<SfxState>((set, get) => {
 
 /** Whether a sound may play with these preferences. Pure, so it is easy to test. */
 export function allowed(name: SfxName, prefs: SfxPrefs): boolean {
-  return prefs.enabled && prefs.volume > 0 && prefs.categories[RECIPES[name].category];
+  return prefs.enabled && prefs.volume > 0 && prefs.categories[SOUNDS[name].category];
 }
 
-let ctx: AudioContext | null = null;
+type RoutableContext = AudioContext & { sinkId?: unknown; setSinkId?: (id: string) => Promise<void> };
+
+let ctx: RoutableContext | null = null;
+/** Rendered once each; the key is theme and name. */
+const buffers = new Map<string, AudioBuffer>();
 /** Rapid repeats of one sound (a burst of messages) collapse into one. */
 const lastPlayed = new Map<SfxName, number>();
 const MIN_GAP_MS = 120;
+/** Sounds still running, oldest first. At most two, which is what the levels leave room for. */
+let running: { name: SfxName; stop: () => void }[] = [];
+const MAX_RUNNING = 2;
+const CUT_S = 0.03;
+/** A sound that could not start within this time is dropped: late news is confusing, and a backlog would play at once. */
+const MAX_LATE_MS = 1000;
 
-function context(): AudioContext | null {
+function context(): RoutableContext | null {
   if (typeof AudioContext === "undefined") return null;
   try {
     ctx ??= new AudioContext({ latencyHint: "interactive" });
-    // Browsers keep a context suspended until the person has interacted with the page; resume is a no-op afterwards.
-    if (ctx.state === "suspended") void ctx.resume().catch(() => undefined);
     return ctx;
   } catch {
     return null;
   }
 }
 
-/** Plays one sound if the preferences allow it. Never throws: a missing sound must not break the action behind it. */
-export function playSfx(name: SfxName, opts: { force?: boolean } = {}): void {
+/** The output device a context plays on; "" is the system default, also where the browser cannot choose one. */
+export function sinkOf(c: RoutableContext | null): string {
+  const id = c?.sinkId;
+  return typeof id === "string" ? id : "";
+}
+
+let callOutput: (() => string) | null = null;
+
+/**
+ * During a call the sounds play where the call plays, so they reach the headset chosen in the voice settings. Read at
+ * every sound, because the call also moves by itself: to a fallback device, or to the protected output that keeps it out
+ * of shared application audio (docs/audio-helper.md). Without a call (`null`) they use the system default, so a message
+ * is not lost in a headset lying on the desk.
+ */
+export function setSfxOutput(output: (() => string) | null): void {
+  callOutput = output;
+}
+
+/** Moves the sounds to a device. A device that is gone or refused means the system default, never silence. */
+async function route(c: RoutableContext, sink: string): Promise<void> {
+  if (!c.setSinkId || sinkOf(c) === sink) return;
+  try {
+    await c.setSinkId(sink);
+  } catch {
+    if (sinkOf(c) !== "") await c.setSinkId("").catch(() => undefined);
+  }
+}
+
+function start(c: AudioContext, name: SfxName, { theme, volume }: SfxPrefs): void {
+  const key = `${theme}/${name}`;
+  let buffer = buffers.get(key);
+  if (!buffer) {
+    const channels = render(SFX_THEMES[theme], name, c.sampleRate);
+    const made = c.createBuffer(channels.length, channels[0]!.length, c.sampleRate);
+    channels.forEach((samples, i) => made.copyToChannel(samples, i));
+    buffer = made;
+    buffers.set(key, buffer);
+  }
+  // A repeat replaces the one still running, and a third sound replaces the oldest; the new one waits for the fade.
+  const others = running.filter((x) => x.name !== name);
+  const keep = others.slice(Math.max(0, others.length - (MAX_RUNNING - 1)));
+  const cut = running.filter((x) => !keep.includes(x));
+  for (const x of cut) x.stop();
+
+  const source = c.createBufferSource();
+  const gain = c.createGain();
+  source.buffer = buffer;
+  gain.gain.value = volumeGain(volume);
+  source.connect(gain).connect(c.destination);
+  const self = {
+    name,
+    stop: () => {
+      gain.gain.setValueAtTime(gain.gain.value, c.currentTime);
+      gain.gain.linearRampToValueAtTime(0, c.currentTime + CUT_S);
+      source.stop(c.currentTime + CUT_S);
+    },
+  };
+  source.onended = () => {
+    gain.disconnect();
+    running = running.filter((x) => x !== self);
+  };
+  running = [...keep, self];
+  source.start(cut.length > 0 ? c.currentTime + CUT_S : 0);
+}
+
+/**
+ * Plays one sound if the preferences allow it; `force` skips the switches but never the volume. Never throws: a missing
+ * sound must not break the action behind it. `output` names the device for a sound about a call that is already over.
+ */
+export function playSfx(name: SfxName, opts: { force?: boolean; output?: string } = {}): void {
   const prefs = useSfxPrefs.getState().prefs;
   if (!opts.force && !allowed(name, prefs)) return;
   const now = Date.now();
@@ -194,32 +185,18 @@ export function playSfx(name: SfxName, opts: { force?: boolean } = {}): void {
   const c = context();
   if (!c) return;
   try {
-    const t0 = c.currentTime + 0.01;
-    // Squared volume tracks perceived loudness better than a linear slider; 0.25 keeps the peak well under speech.
-    const master = c.createGain();
-    master.gain.value = prefs.volume * prefs.volume * 0.25;
-    master.connect(c.destination);
-    for (const note of RECIPES[name].notes) {
-      const osc = c.createOscillator();
-      const g = c.createGain();
-      osc.type = note.type ?? "sine";
-      osc.frequency.value = note.f;
-      const start = t0 + note.at;
-      const end = start + note.dur;
-      // Short attack and exponential release avoid clicks.
-      g.gain.setValueAtTime(0.0001, start);
-      g.gain.linearRampToValueAtTime(note.gain, start + 0.008);
-      g.gain.exponentialRampToValueAtTime(0.0001, end);
-      osc.connect(g).connect(master);
-      osc.start(start);
-      osc.stop(end + 0.02);
-      osc.onended = () => {
-        osc.disconnect();
-        g.disconnect();
-      };
+    const sink = opts.output ?? callOutput?.() ?? "";
+    if (c.state === "running" && (!c.setSinkId || sinkOf(c) === sink)) {
+      start(c, name, prefs);
+      return;
     }
-    const last = RECIPES[name].notes.reduce((m, x) => Math.max(m, x.at + x.dur), 0);
-    setTimeout(() => master.disconnect(), (last + 0.1) * 1000);
+    // Browsers keep a context suspended until the person has interacted with the page.
+    void (c.state === "running" ? Promise.resolve() : c.resume())
+      .then(() => route(c, sink))
+      .then(() => {
+        if (Date.now() - now <= MAX_LATE_MS) start(c, name, prefs);
+      })
+      .catch(() => undefined);
   } catch {
     // ignore
   }
