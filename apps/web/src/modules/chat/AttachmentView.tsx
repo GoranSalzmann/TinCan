@@ -145,7 +145,7 @@ function VideoPlayer({ a }: { a: Attachment }) {
         }}
         onError={() => setFailed(true)}
         style={{ aspectRatio: ratio }}
-        className="block max-h-80 w-full rounded-md bg-black"
+        className="block max-h-80 w-full rounded-md bg-bg-video"
       >
         <a href={href} download={a.filename}>
           {t("file.video.fallback")}

@@ -150,7 +150,7 @@ export function PreviewCard({
           {p.video ? (
             <span
               aria-hidden="true"
-              className="absolute inset-0 m-auto flex size-10 items-center justify-center rounded-full bg-black/60 text-white"
+              className="absolute inset-0 m-auto flex size-10 items-center justify-center rounded-full bg-bg-video-label text-text-on-video"
             >
               <Play size={20} />
             </span>

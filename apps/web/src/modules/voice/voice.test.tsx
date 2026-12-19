@@ -69,6 +69,28 @@ describe("voice UI", () => {
     expect(screen.getByLabelText("muted")).toBeInTheDocument();
   });
 
+  it("draws the speaking ring in the speaking colour, on the tile and in the sidebar", () => {
+    useVoice.setState({ presence: { c1: [person("u1"), person("u2")] }, speaking: { u1: true } });
+    const { container } = view();
+    const [speaking, quiet] = container.querySelectorAll("[data-tile]");
+    expect(speaking).toHaveClass("border-speaking");
+    expect(quiet).toHaveClass("border-transparent");
+    const row = render(
+      <ul>
+        <ParticipantRow p={person("u1")} />
+      </ul>,
+    );
+    expect(row.container.querySelector(".ring-2")).toHaveClass("ring-speaking");
+  });
+
+  it("gives tiles their column's width, so the minimum height cannot widen them through the aspect ratio", () => {
+    useVoice.setState({ presence: { c1: [person("u1", { sources: ["screen_share"] })] } });
+    const { container } = view();
+    const tiles = container.querySelectorAll("[data-tile]");
+    expect(tiles).toHaveLength(2);
+    for (const tile of tiles) expect(tile).toHaveClass("w-full", "aspect-video");
+  });
+
   it("shows a sidebar row with the person's name", () => {
     render(
       <ul>

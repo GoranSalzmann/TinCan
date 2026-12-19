@@ -28,7 +28,7 @@ function Outline({ theme }: { theme: SfxThemeName }) {
       aria-hidden="true"
       viewBox={`0 0 ${BARS * 4} 48`}
       preserveAspectRatio="none"
-      className="h-12 w-full rounded-md bg-bg-sunken fill-text-muted"
+      className="h-12 w-full rounded-md bg-bg-input fill-text-muted"
     >
       {bars.map((x, i) => {
         const h = Math.max(1.5, x * 38);

@@ -54,7 +54,7 @@ export function ParticipantRow({ p }: { p: VoiceParticipant }) {
       className="flex min-h-7 items-center gap-2 ps-8 pe-2 text-sm text-text-muted"
       aria-label={v.speaking ? v.t("voice.speaking", { name: v.name }) : undefined}
     >
-      <span className={`rounded-full ${v.speaking ? "ring-2 ring-success" : ""}`}>
+      <span className={`rounded-full ${v.speaking ? "ring-2 ring-speaking" : ""}`}>
         <Avatar name={v.name} avatarKey={v.avatarKey} size={20} />
       </span>
       <bdi className="min-w-0 flex-1 truncate">{v.label}</bdi>
