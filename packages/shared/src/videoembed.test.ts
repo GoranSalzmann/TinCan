@@ -118,7 +118,7 @@ describe("parseVideoEmbed", () => {
 });
 
 describe("videoEmbedSrc", () => {
-  const page = { protocol: "https:", hostname: "chat.example.com" };
+  const page = { protocol: "https:", hostname: "chat.example.com", port: "" };
   const src = (link: string, at = page) => videoEmbedSrc(parseVideoEmbed(link)!, at);
 
   it("builds each player's address from the parsed parts", () => {
@@ -154,12 +154,16 @@ describe("videoEmbedSrc", () => {
   });
 
   it("has no Twitch player where Twitch would refuse the page", () => {
-    const at = (protocol: string, hostname: string) =>
-      src("https://twitch.tv/somechannel", { protocol, hostname });
-    expect(at("http:", "localhost")).toContain("parent=localhost");
+    const at = (protocol: string, hostname: string, port = "") =>
+      src("https://twitch.tv/somechannel", { protocol, hostname, port });
+    expect(at("http:", "localhost", "5173")).toContain("parent=localhost");
+    expect(at("https:", "chat.example.com")).not.toBeNull();
+    expect(at("https:", "chat.example.com", "8443")).toBeNull();
     expect(at("http:", "chat.example.com")).toBeNull();
     expect(at("https:", "192.168.1.5")).toBeNull();
     expect(at("https:", "[fd00::1]")).toBeNull();
-    expect(src(`https://youtu.be/${ID}`, { protocol: "http:", hostname: "192.168.1.5" })).not.toBeNull();
+    expect(
+      src(`https://youtu.be/${ID}`, { protocol: "http:", hostname: "192.168.1.5", port: "8080" }),
+    ).not.toBeNull();
   });
 });

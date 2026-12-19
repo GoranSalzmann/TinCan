@@ -208,9 +208,12 @@ const isIpAddress = (host: string): boolean => /^[\d.]+$/.test(host) || host.sta
 /**
  * The address of the player for a page at `page`, started because someone pressed play. Null when the provider
  * would refuse that page: Twitch takes a `parent` host name, without port, that is not an IP address, and lets
- * itself be framed by https pages only (except on localhost).
+ * itself be framed by https pages on the default port only (except on localhost).
  */
-export function videoEmbedSrc(e: VideoEmbed, page: { protocol: string; hostname: string }): string | null {
+export function videoEmbedSrc(
+  e: VideoEmbed,
+  page: { protocol: string; hostname: string; port: string },
+): string | null {
   const build = (base: string, params: Record<string, string | null>, fragment = ""): string => {
     const u = new URL(base);
     for (const [k, v] of Object.entries(params)) if (v !== null) u.searchParams.set(k, v);
@@ -227,7 +230,8 @@ export function videoEmbedSrc(e: VideoEmbed, page: { protocol: string; hostname:
     case "twitch": {
       const parent = page.hostname;
       if (!parent || isIpAddress(parent)) return null;
-      if (page.protocol !== "https:" && parent !== "localhost") return null;
+      // Twitch answers `frame-ancestors https://<parent>`, which is the default port of https and nothing else.
+      if (parent !== "localhost" && (page.protocol !== "https:" || page.port)) return null;
       if (e.kind === "clip")
         return build("https://clips.twitch.tv/embed", { clip: e.id, parent, autoplay: "true" });
       return build("https://player.twitch.tv/", {

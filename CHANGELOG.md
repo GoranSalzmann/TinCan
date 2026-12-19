@@ -18,7 +18,7 @@ The release workflow copies the section for the tagged version into the GitHub R
 
 ### Added
 
-- **Videos play inside the chat.** Links to YouTube (videos, Shorts, live), Twitch (channels, recordings, clips), Vimeo and Streamable get a play button on their link preview, and start times in the link are kept. Nothing is loaded from the video site until a member presses play; from then on that site sees the member's address, and the card says so. Players come with link previews, so they are there only while the owner has those on. They can be switched off on their own under Server settings → Link previews, and the "never these sites" list applies to them too. If you already use link previews, players are on after the upgrade. Twitch plays only on servers reached over `https` by name, not by IP address.
+- **Videos play inside the chat.** Links to YouTube (videos, Shorts, live), Twitch (channels, recordings, clips), Vimeo and Streamable get a play button on their link preview, and start times in the link are kept. Nothing is loaded from the video site until a member presses play; from then on that site sees the member's address, and the card says so. Players come with link previews, so they are there only while the owner has those on. They can be switched off on their own under Server settings → Link previews, and the "never these sites" list applies to them too. If you already use link previews, players are on after the upgrade. Twitch plays only on servers reached over `https` by name on the usual port, not by IP address.
 
 ### Changed
 

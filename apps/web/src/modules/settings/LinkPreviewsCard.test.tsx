@@ -72,7 +72,7 @@ describe("link previews card", () => {
     render(<LinkPreviewsCard />);
     await waitFor(() => expect(allowBox()).not.toBeDisabled());
     fireEvent.change(allowBox(), { target: { value: "" } });
-    expect(screen.getByRole("status")).toHaveTextContent(/no site gets a preview/);
+    expect(screen.getByRole("status")).toHaveTextContent(/this server visits no site/);
     fireEvent.change(allowBox(), { target: { value: "not a domain!" } });
     expect(screen.getAllByRole("alert")[0]).toHaveTextContent(/Not a site name/);
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();

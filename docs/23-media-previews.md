@@ -129,7 +129,7 @@ Left out: **Dailymotion** (its current player address needs an id tied to a part
 - `parseVideoEmbed` (`packages/shared/src/videoembed.ts`) compares the whole host name with a fixed list (no suffixes or patterns), refuses credentials and ports, and takes out an id that must pass a strict pattern. `videoEmbedSrc` builds the frame address from that id alone. Neither the posted address nor anything a provider returns (oEmbed `html`) is ever a frame address.
 - The server says whether a player may be shown (`player` on each preview); the browser parses the link again itself. `player` is computed on every answer and not cached, so the owner's settings apply at once.
 - The server fetches nothing for a player, so the allow list does not matter for it: a recognised link on a site that is not listed, or whose page could not be read, gets a bare card with a play button. The **deny list wins**, for the link's host and for the site's own domains (denying `youtube.com` also covers `youtu.be` players). Removing a message's previews removes its players.
-- **Twitch** needs the page's host name in `parent`. It is read from the address bar, so it fits any domain. Twitch refuses IP addresses and plain `http` (except `localhost`); there the link keeps its ordinary card.
+- **Twitch** needs the page's host name in `parent`. It is read from the address bar, so it fits any domain. Twitch refuses IP addresses, plain `http` and ports other than 443 (except on `localhost`); there the link keeps its ordinary card.
 
 ### 9.3 Privacy and the frame
 

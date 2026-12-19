@@ -50,7 +50,7 @@ Design: [23](../23-media-previews.md). Security review: [media-previews-review.m
 - [ ] A link to `http://127.0.0.1:…`, `http://192.168.x.x`, `http://169.254.169.254/` or `http://[::1]/` gets no card.
 - [ ] The **Allowed sites** box already holds the twelve default sites before previews were ever switched on; the note says only these and their subdomains are visited; **Restore defaults** brings the list back after an edit.
 - [ ] With the default list, a link to a site that is not on it (for example a news site) gets no card and the server makes no request to it; a `github.com` and a `m.youtube.com` link do.
-- [ ] Emptying the list says "no site gets a preview" and no link gets a card. Ticking **Allow all sites** shows the red warning and greys out the list; unticking returns to the list.
+- [ ] Emptying the list says "this server visits no site" and no link gets a card (except a bare one with a play button for videos). Ticking **Allow all sites** shows the red warning and greys out the list; unticking returns to the list.
 - [ ] "Never these sites" with a listed domain removes its cards (the deny list wins).
 - [ ] A link on an allowed site that redirects to a site that is not allowed gets no card.
 - [ ] YouTube card still has its thumbnail although `ytimg.com` is not in the list. **(you)** Real YouTube.
@@ -62,14 +62,18 @@ Design: [23](../23-media-previews.md). Security review: [media-previews-review.m
 
 Run on 2026-12-19 in Chromium against a production build behind the generated headers, on `http://localhost`, with real links. Rows without a tick were not run.
 
-- [x] YouTube (`watch` with `t=60`, and a `/shorts/` address), Vimeo (`#t=10s`), Streamable, and Twitch live channel, recording (`?t=`) and clip play inside the message.
+- [x] The player's clock advances after one press: YouTube, Streamable, Twitch live channel and clip (both address forms) inside the app; Vimeo (`#t=20s`) in a test page with the same frame attributes and headers.
+- [x] A Twitch recording with `?t=10m5s` starts at 10:05. It played by itself in headless Chromium and needed a second press, in Twitch's own player, in the desktop app's hidden browser pane.
+- [x] Vimeo inside the app loads at the linked time. That test video (76979871) stalls on Vimeo's own page in the same browsers too.
 - [x] Before the click the browser's network list shows no request to another host.
 - [x] Keyboard: Enter on the play button, Tab into the player, *Close player*, focus back on the play button.
 - [x] 375 px wide: no sideways scrolling, player inside the card.
 - [x] A Caddyfile without `frame-src`: pressing play shows "not set up to show …" and the link stays.
 - [x] `https://youtube.com.evil.example/watch?v=…` gets no card and no player.
 - [ ] **(you)** Twitch on the real `https` domain.
-- [ ] A running YouTube live stream, a real vertical Short, an unlisted Vimeo link.
+- [ ] A running YouTube live stream, a real vertical Short (a `/shorts/` address of an ordinary video was used), an unlisted Vimeo link.
+- [ ] Fullscreen (the frames report it as allowed; the button was not pressed).
+- [ ] The generated Caddyfile in a real Caddy (the headers were read from it and served by a small test proxy).
 - [ ] Firefox, Safari, an iPhone and an Android phone; a screen reader.
 
 ## H. Device and cache

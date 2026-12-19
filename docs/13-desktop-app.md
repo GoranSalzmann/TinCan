@@ -64,7 +64,7 @@ the main process adds it (§3).
 | Permissions | `session.setPermissionRequestHandler` / `setPermissionCheckHandler`: allow only `media` (mic/camera), `display-capture`, `notifications`, `clipboard-sanitized-write` for the app origin; deny everything else |
 | CSP | Strict CSP via meta/headers for the app scheme (15); `connect-src` limited to the configured instance origin(s) and LiveKit URL; `img-src` and `media-src` also allow the instance origin(s) for `/files/*` |
 | Authenticated subresources | `session.webRequest.onBeforeSendHeaders` adds `Authorization: Bearer <token>` only to requests for the configured instance origin(s), so avatars, inline images and downloads under `/files/*` load; never for any other origin (18 T31) |
-| Webviews | Disabled; no `<webview>`, no embedded third-party content |
+| Webviews | Disabled; no `<webview>`, no embedded third-party content. Exception to settle when the desktop app is built: the click-to-play video frames of 23 §9, which need these origins in `frame-src` and a page origin that YouTube and Twitch accept |
 | DevTools | Disabled in production builds unless a developer flag is set |
 | Fuses | Electron Fuses set at build time: disable `RunAsNode`, `NODE_OPTIONS`, `--inspect` CLI, enable ASAR integrity validation, cookie encryption, `onlyLoadAppFromAsar` (verify available fuses) |
 | Auto-update | Signed updates only; HTTPS; verify signatures (see §8) |
