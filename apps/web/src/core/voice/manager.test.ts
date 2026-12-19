@@ -11,6 +11,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { publishOptionsFor, voiceManager } from "./manager.js";
 import { captureHelperAudio, HelperError } from "./audio-helper.js";
 import type * as AudioHelper from "./audio-helper.js";
+import { request } from "../api/client.js";
+import type * as Sfx from "../sfx/sfx.js";
+import { playSfx, setSfxOutput } from "../sfx/sfx.js";
+import { createPipeline, type Pipeline } from "./pipeline.js";
+import { DEFAULT_PREFS, useAudioPrefs } from "./prefs.js";
 import { useVoice } from "./store.js";
 import type * as Video from "./video.js";
 import {
@@ -40,7 +45,11 @@ vi.mock("../session/store.js", () => ({
   sendCommand: vi.fn(),
   useSession: { getState: () => ({ user: null }) },
 }));
-vi.mock("../sfx/sfx.js", () => ({ playSfx: vi.fn() }));
+vi.mock("../sfx/sfx.js", async (original) => ({
+  ...(await original<typeof Sfx>()),
+  playSfx: vi.fn(),
+  setSfxOutput: vi.fn(),
+}));
 vi.mock("./pipeline.js", () => ({ createPipeline: vi.fn() }));
 vi.mock("./audio-helper.js", async (original) => ({
   ...(await original<typeof AudioHelper>()),
@@ -76,6 +85,10 @@ vi.mock("livekit-client", async (original) => {
   };
   return {
     ...livekit,
+    LocalAudioTrack: class {
+      mute = vi.fn(async () => undefined);
+      unmute = vi.fn(async () => undefined);
+    },
     Room: class {
       state = livekit.ConnectionState.Connected;
       engine = {};
@@ -506,4 +519,123 @@ describe("saved codec preferences in the voice manager", () => {
       expect(useVideoPrefs.getState().prefs).toMatchObject({ cameraCodec: "h264", screenCodec: "av1" });
     },
   );
+});
+
+describe("push-to-talk cues", () => {
+  const joinWith = async (pttCues: boolean) => {
+    vi.mocked(request).mockResolvedValueOnce({
+      url: "wss://voice.test",
+      token: "token",
+      publishDefaults: {
+        sources: ["microphone"],
+        audioBitrateKbps: 40,
+        video: { cameraMaxKbps: 0, screenshareMaxKbps: 0 },
+      },
+    });
+    vi.mocked(createPipeline).mockResolvedValueOnce({
+      track: {},
+      onDowngrade: vi.fn(),
+      stop: vi.fn(),
+    } as unknown as Pipeline);
+    useAudioPrefs.setState({
+      prefs: { ...DEFAULT_PREFS, transmitMode: "ptt", pttKey: "KeyF", pttReleaseDelayMs: 0, pttCues },
+    });
+    await voiceManager.join("channel");
+    vi.mocked(playSfx).mockClear();
+    window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyF" }));
+    window.dispatchEvent(new KeyboardEvent("keyup", { code: "KeyF" }));
+  };
+
+  beforeEach(() => {
+    vi.stubGlobal(
+      "AudioContext",
+      class {
+        resume = vi.fn(async () => undefined);
+        close = vi.fn(async () => undefined);
+      },
+    );
+    useVoice.getState().reset();
+  });
+
+  afterEach(async () => {
+    await voiceManager.leave({ silent: true });
+    vi.unstubAllGlobals();
+    useAudioPrefs.setState({ prefs: DEFAULT_PREFS });
+    useVoice.getState().reset();
+  });
+
+  it("plays one when the mic opens and one when it closes, whatever the interface sound switches say", async () => {
+    await joinWith(true);
+    expect(vi.mocked(playSfx).mock.calls).toEqual([
+      ["pttOpen", { force: true }],
+      ["pttClose", { force: true }],
+    ]);
+  });
+
+  it("stays silent for someone without a microphone", async () => {
+    await voiceManager.join("channel"); // the default grant has no microphone
+    useAudioPrefs
+      .getState()
+      .set({ transmitMode: "ptt", pttKey: "KeyF", pttReleaseDelayMs: 0, pttCues: true });
+    vi.mocked(playSfx).mockClear();
+    window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyF" }));
+    expect(useVoice.getState().transmitting).toBe(true);
+    expect(playSfx).not.toHaveBeenCalled();
+  });
+
+  it("stays silent when cue sounds are off", async () => {
+    await joinWith(false);
+    expect(playSfx).not.toHaveBeenCalled();
+  });
+});
+
+describe("where interface sounds play", () => {
+  let context: { sinkId: string };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubGlobal(
+      "AudioContext",
+      class {
+        sinkId = "";
+        resume = vi.fn(async () => undefined);
+        close = vi.fn(async () => undefined);
+        constructor() {
+          // eslint-disable-next-line @typescript-eslint/no-this-alias -- the test moves the call's output itself
+          context = this;
+        }
+      },
+    );
+    useVoice.getState().reset();
+    useAudioPrefs.setState({ prefs: { ...DEFAULT_PREFS, outputDeviceId: "headset" } });
+  });
+
+  afterEach(async () => {
+    await voiceManager.leave({ silent: true });
+    vi.unstubAllGlobals();
+    useAudioPrefs.setState({ prefs: DEFAULT_PREFS });
+    useVoice.getState().reset();
+  });
+
+  it("is wherever the call plays at that moment, until the call ends", async () => {
+    await voiceManager.join("channel");
+    const output = vi.mocked(setSfxOutput).mock.lastCall![0]!;
+    expect(output()).toBe("");
+    context.sinkId = "protected";
+    expect(output()).toBe("protected");
+    await voiceManager.leave();
+    expect(setSfxOutput).toHaveBeenLastCalledWith(null);
+  });
+
+  it("waits with the join sound for the device, and sends the leave sound to it after the call", async () => {
+    await voiceManager.join("channel");
+    const switched = vi.mocked(voiceManager.room!.switchActiveDevice);
+    expect(switched).toHaveBeenCalledWith("audiooutput", "headset");
+    expect(switched.mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(playSfx).mock.invocationCallOrder[0]!,
+    );
+    expect(playSfx).toHaveBeenLastCalledWith("voiceJoin");
+    await voiceManager.leave();
+    expect(playSfx).toHaveBeenLastCalledWith("voiceLeave", { output: "headset" });
+  });
 });

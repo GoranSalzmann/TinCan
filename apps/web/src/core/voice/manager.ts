@@ -17,7 +17,7 @@ import {
 } from "livekit-client";
 import { request } from "../api/client.js";
 import { sendCommand, useSession } from "../session/store.js";
-import { playSfx } from "../sfx/sfx.js";
+import { playSfx, setSfxOutput, sinkOf } from "../sfx/sfx.js";
 import { captureHelperAudio, HelperError, type HelperCapture, type HelperSelection } from "./audio-helper.js";
 import { createE2eeWorker, decodeKey, e2eeSupported, RoomKeyProvider } from "./e2ee.js";
 import { createPipeline, type Pipeline } from "./pipeline.js";
@@ -173,6 +173,7 @@ class VoiceManager {
     // Our own context for playback, so a per-person gain above 1 is possible (HTMLMediaElement.volume stops at 1).
     this.#playback = new AudioContext({ latencyHint: "interactive" });
     void this.#playback.resume().catch(() => undefined);
+    setSfxOutput(() => sinkOf(this.#playback));
     // The key is in place before connecting, so nothing is ever sent or received in the clear (10 §3).
     if (grant.e2ee) {
       this.#keys = new RoomKeyProvider();
@@ -227,13 +228,14 @@ class VoiceManager {
       for (const pub of p.trackPublications.values()) this.#onPublished(pub, p.identity);
     if (pipeline) await this.#publishMic(room, prefs);
     useVoice.getState().patch({ status: "connected", muted: !pipeline, deafened: false });
-    playSfx("voiceJoin");
     this.#announceSelf();
     void this.#detectTransport(room);
     // #publishMic already started the meter when there is a microphone.
     if (!this.#meter) this.#startMeter();
     if (prefs.outputDeviceId)
       await room.switchActiveDevice("audiooutput", prefs.outputDeviceId).catch(() => undefined);
+    // Left again while the output was switching: the leave sound has played already.
+    if (room === this.#room) playSfx("voiceJoin");
 
     // Changing device, preset or tier in settings applies live (W-21).
     let last = JSON.stringify(captureKey(prefs));
@@ -339,12 +341,13 @@ class VoiceManager {
       ...VIDEO_RESET,
     });
     this.#wanted.clear();
-    if (had && !o.silent) playSfx("voiceLeave");
+    if (had && !o.silent) playSfx("voiceLeave", { output: chosenOutput() });
     if (had && !o.silent) void request("POST", "/voice/leave").catch(() => undefined);
     if (had && o.silent) void request("POST", "/voice/leave").catch(() => undefined);
   }
 
   async #teardown(): Promise<void> {
+    setSfxOutput(null);
     if (this.#screen) await this.#stopScreen(this.#screen);
     this.#unsubPrefs?.();
     this.#unsubPrefs = null;
@@ -469,7 +472,9 @@ class VoiceManager {
         releaseDelayMs: prefs.pttReleaseDelayMs,
         onChange: (open) => {
           useVoice.getState().patch({ transmitting: open });
-          if (prefs.pttCues) this.#cue(open);
+          // Without a microphone nothing opens, so no cue. It has its own switch, so the switches for interface sounds
+          // do not apply; their volume does.
+          if (prefs.pttCues && this.#pipeline) playSfx(open ? "pttOpen" : "pttClose", { force: true });
           this.#applyTransmit();
         },
       });
@@ -497,18 +502,6 @@ class VoiceManager {
       useVoice.getState().patch({ transmitting: false });
     }
     this.#applyTransmit();
-  }
-
-  #cue(open: boolean): void {
-    const ctx = this.#pipeline?.context;
-    if (!ctx) return;
-    const osc = ctx.createOscillator();
-    const g = ctx.createGain();
-    osc.frequency.value = open ? 880 : 587;
-    g.gain.value = 0.04;
-    osc.connect(g).connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.06);
   }
 
   // ---- level meter and local speaking indicator ----------------------------------------------
@@ -1159,7 +1152,7 @@ class VoiceManager {
             : "disconnected";
       // When the server removed us it also tells us why over the gateway; give that message a moment to arrive.
       const wait = notice === "removed" ? new Promise((r) => setTimeout(r, 1500)) : Promise.resolve();
-      playSfx(notice === "disconnected" ? "disconnected" : "voiceLeave");
+      playSfx(notice === "disconnected" ? "disconnected" : "voiceLeave", { output: chosenOutput() });
       void Promise.all([this.#teardown(), wait]).then(() => {
         useVoice.getState().patch({
           status: notice === "disconnected" ? "failed" : "idle",
@@ -1196,6 +1189,9 @@ class VoiceManager {
     }
   }
 }
+
+/** Where the sound about a call that just ended goes: the call's own output is closing, but the headset is still on. */
+const chosenOutput = (): string => useAudioPrefs.getState().prefs.outputDeviceId ?? "";
 
 /** Keeps the store's `denoiser` on what the pipeline really runs and tells the person when it had to fall back. */
 function watchPipeline(p: Pipeline): void {
