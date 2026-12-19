@@ -172,6 +172,8 @@
   "skin.fjord.description": "Cool blue-grey slate, quiet and softly rounded.",
   "skin.brutalist": "Brutalist",
   "skin.brutalist.description": "A poster: thick black rules and hard shadows.",
+  "skin.speakeasy": "Speakeasy",
+  "skin.speakeasy.description": "Black stone seamed with gold leaf, and figured mahogany. White stone in light mode.",
   "error.UNAUTHENTICATED": "Please log in again.",
   "error.RATE_LIMITED": "Too many attempts. Try again later.",
   "error.VALIDATION_FAILED": "Some of what you entered isn't valid.",

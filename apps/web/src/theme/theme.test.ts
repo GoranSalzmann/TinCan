@@ -1,9 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { renderTokensCss } from "./css.js";
 import { COLOR_TOKENS, SKIN_NAMES, SKINS } from "./tokens.js";
+
+// Decodes the textures; borrowed from the server workspace, as scripts/gen-textures.mjs does, so only this much is typed.
+interface Decoder {
+  removeAlpha(): Decoder;
+  raw(): Decoder;
+  toBuffer(o: { resolveWithObject: true }): Promise<{ data: Buffer; info: { channels: number } }>;
+}
+const sharp = createRequire(join(import.meta.dirname, "../../../server/package.json"))("sharp") as (
+  file: string,
+) => Decoder;
 
 const doc = readFileSync(join(import.meta.dirname, "../../../../docs/design/style-guide.md"), "utf8");
 const generated = readFileSync(join(import.meta.dirname, "tokens.generated.css"), "utf8");
@@ -123,6 +134,87 @@ describe("contrast (WCAG 2.2 AA, style guide §3.1)", () => {
       expect(failures).toEqual([]);
     },
   );
+
+  // The pairings above are checked on flat colours. Speakeasy paints its page and navigation with pictures, so each
+  // pairing is checked again over the darkest and the brightest pixel that can lie behind it.
+  it.each(["light", "dark"] as const)(
+    "the stone and wood of speakeasy keep every minimum, %s",
+    async (mode) => {
+      const skin = SKINS.speakeasy;
+      const fx = skin.fx![mode];
+      const t = tokenMap(mode === "light" ? 1 : 2);
+      for (const [k, v] of Object.entries(skin[mode])) t.set(k, v);
+      /** The two extreme colours of a texture under washes of translucent colour. */
+      const extremes = async (texture: string, ...washes: string[]) => {
+        const name = /^var\(--tex-([a-z-]+)\)$/.exec(fx[texture]!)![1]!;
+        const { data, info } = await sharp(join(import.meta.dirname, `textures/${name}.webp`))
+          .removeAlpha()
+          .raw()
+          .toBuffer({ resolveWithObject: true });
+        let [low, high] = [Infinity, -Infinity];
+        const found: [number, number, number][] = [];
+        for (let i = 0; i < data.length; i += info.channels) {
+          const rgb: [number, number, number] = [data[i]!, data[i + 1]!, data[i + 2]!];
+          const l = luminance(rgb);
+          if (l < low) [low, found[0]] = [l, rgb];
+          if (l > high) [high, found[1]] = [l, rgb];
+        }
+        return found.map((rgb) =>
+          washes.reduce((under, wash) => {
+            const w = parse(wash);
+            return under.map((c, j) => w.rgb[j]! * w.a + c * (1 - w.a)) as typeof under;
+          }, rgb),
+        );
+      };
+      const flat = (hex: string) => [parse(hex).rgb];
+      const shade = fx["--fx-wood-shade"]!;
+      const stone = await extremes("--fx-stone");
+      const wood = await extremes("--fx-wood", shade);
+      // Floating surfaces are lacquer; the member list is stone; cards in the page are the elevated colour (skins.css).
+      const behind: Record<string, [number, number, number][]> = {
+        "--color-bg": stone,
+        "--color-bg-rail": wood,
+        "--color-bg-sidebar": [...wood, ...stone, ...flat(t.get("--color-bg-elevated")!)],
+        "--color-bg-elevated": flat(fx["--fx-lacquer"]!),
+        "--color-bg-hover": [
+          ...(await extremes("--fx-wood", shade, fx["--fx-row-hover"]!)),
+          ...flat(fx["--fx-lacquer-hover"]!),
+        ],
+        "--color-bg-selected": [
+          ...(await extremes("--fx-wood", shade, fx["--fx-row-selected"]!)),
+          ...flat(fx["--fx-lacquer-selected"]!),
+        ],
+      };
+      const failures: string[] = [];
+      for (const p of pairings) {
+        for (const bg of behind[p.bg] ?? []) {
+          const r = ratio(parse(t.get(p.fg)!).rgb, bg);
+          if (r < p.min)
+            failures.push(`${p.fg} on ${p.bg} at ${bg.map(Math.round).join()}: ${r.toFixed(2)} < ${p.min}`);
+        }
+      }
+      expect(failures).toEqual([]);
+    },
+  );
+
+  it("textures are our own files, and small", () => {
+    const css = readFileSync(join(import.meta.dirname, "skins.css"), "utf8");
+    const files = [...css.matchAll(/url\(([^)]*)\)/g)].map((m) => m[1]!.replace(/"/g, ""));
+    expect(files).toHaveLength(5);
+    for (const file of files) {
+      expect(file).toMatch(/^\.\/textures\/[a-z-]+\.webp$/);
+      expect(statSync(join(import.meta.dirname, file)).size, file).toBeLessThan(200_000);
+    }
+  });
+
+  // The light block also matches a dark root (css.ts), so a key that only light sets would leak into dark.
+  it("every theme sets the same colours and effect variables in light and dark", () => {
+    for (const name of SKIN_NAMES) {
+      const { fx, light, dark } = SKINS[name];
+      expect(Object.keys(light).sort(), name).toEqual(Object.keys(dark).sort());
+      expect(Object.keys(fx?.light ?? {}), name).toEqual(Object.keys(fx?.dark ?? {}));
+    }
+  });
 
   it("every theme sets only known tokens", () => {
     const known = new Set(COLOR_TOKENS.map((r) => r[0]));

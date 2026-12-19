@@ -8,6 +8,7 @@ The release workflow copies the section for the tagged version into the GitHub R
 
 ### Added
 
+- **New theme: Speakeasy.** Black stone seamed with gold leaf, and figured mahogany; in light mode, white stone and bleached wood. Pick it under Settings → Appearance.
 - **Sound themes**, next to the visual ones: choose how Tin Can sounds under Settings → Notifications → Sounds. _Felt_ is the new default, calm and warm, like a soft mallet on glass and wood. _Concert hall_ is wider and grander, _Tin can_ is playful, _Fry station_ beeps like a fast-food kitchen at rush hour, and _Classic_ keeps the tones from before. The choice is kept in each browser.
 
 ### Changed
