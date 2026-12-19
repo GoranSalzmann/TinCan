@@ -6,6 +6,8 @@ The release workflow copies the section for the tagged version into the GitHub R
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-19
+
 ### Before you upgrade
 
 - **Video players need one Caddyfile change** on servers set up before this version (`tincan init` writes it for new ones). Without it nothing breaks: pressing play says this server is not set up for it, and the link still opens. In your `Caddyfile`, find the `Content-Security-Policy` line and insert this text right after `font-src 'self'; `:
@@ -15,6 +17,8 @@ The release workflow copies the section for the tagged version into the GitHub R
   ```
 
   If you edit it before upgrading, the upgrade's `docker compose up -d` loads it with the new web image; if you edit it afterwards, run `docker compose up -d --force-recreate caddy`.
+
+- **Not tested yet:** the players were tried with real links in Chromium on a local test server. Twitch on a real `https` domain, Firefox, Safari and real phones have not been tried.
 
 ### Added
 
@@ -281,7 +285,8 @@ First release (1.0.0). There was no public beta. Everything below was built befo
 - One server per community, SQLite only, no desktop or native mobile app, no two-factor login, no email.
 - The host can read text, files and, through the key derivation, voice.
 
-[Unreleased]: https://github.com/GoranSalzmann/TinCan/compare/v2.2.0...HEAD
+[Unreleased]: https://github.com/GoranSalzmann/TinCan/compare/v2.3.0...HEAD
+[2.3.0]: https://github.com/GoranSalzmann/TinCan/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/GoranSalzmann/TinCan/compare/v2.1.1...v2.2.0
 [2.1.1]: https://github.com/GoranSalzmann/TinCan/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/GoranSalzmann/TinCan/compare/v2.0.0...v2.1.0

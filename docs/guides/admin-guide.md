@@ -122,7 +122,7 @@ Rehearsed with the real previous release (`node tools/upgrade-rehearsal/run.mjs 
 
 Chat apps keep a card for a long time once they have fetched it, so try the change with a new invite.
 
-**Video players** (since the release after 2.2.0). While link previews are on, links to YouTube, Twitch, Vimeo and Streamable can be played inside the chat; *Server settings → Link previews → Play videos inside the chat* switches that off. Nothing is loaded from the video site until a member presses play; then that site sees the member's address. Installs made before that release insert this into the `Content-Security-Policy` line of the `Caddyfile`, right after `font-src 'self'; `, and load it like the block above:
+**Video players** (since 2.3.0). While link previews are on, links to YouTube, Twitch, Vimeo and Streamable can be played inside the chat; *Server settings → Link previews → Play videos inside the chat* switches that off. Nothing is loaded from the video site until a member presses play; then that site sees the member's address. Installs made before that release insert this into the `Content-Security-Policy` line of the `Caddyfile`, right after `font-src 'self'; `, and load it like the block above:
 
 ```
 frame-src https://www.youtube-nocookie.com https://player.twitch.tv https://clips.twitch.tv https://player.vimeo.com https://streamable.com;
