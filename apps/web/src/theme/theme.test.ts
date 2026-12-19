@@ -1,9 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { renderTokensCss } from "./css.js";
 import { COLOR_TOKENS, SKIN_NAMES, SKINS } from "./tokens.js";
+
+// Decodes the textures; borrowed from the server workspace, as scripts/gen-textures.mjs does, so only this much is typed.
+interface Decoder {
+  removeAlpha(): Decoder;
+  raw(): Decoder;
+  toBuffer(o: { resolveWithObject: true }): Promise<{ data: Buffer; info: { channels: number } }>;
+}
+const sharp = createRequire(join(import.meta.dirname, "../../../server/package.json"))("sharp") as (
+  file: string,
+) => Decoder;
 
 const doc = readFileSync(join(import.meta.dirname, "../../../../docs/design/style-guide.md"), "utf8");
 const generated = readFileSync(join(import.meta.dirname, "tokens.generated.css"), "utf8");
@@ -124,65 +135,75 @@ describe("contrast (WCAG 2.2 AA, style guide §3.1)", () => {
     },
   );
 
-  // The pairings above are checked on flat colours. Speakeasy lays a texture over its surfaces, so each pairing is
-  // checked again under every combination of the texture's layers, each at the most it can cover (its `opacity`).
-  it.each(["light", "dark"] as const)("the stone and veneer of speakeasy keep every minimum, %s", (mode) => {
-    const skin = SKINS.speakeasy;
-    const t = tokenMap(mode === "light" ? 1 : 2);
-    for (const [k, v] of Object.entries(skin[mode])) t.set(k, v);
-    const layers = (fx: string) => {
-      const svg = decodeURIComponent(skin.fx![mode][fx]!);
-      const colors = [...svg.matchAll(/values='0 0 0 0 ([\d.]+) 0 0 0 0 ([\d.]+) 0 0 0 0 ([\d.]+) /g)];
-      const caps = [...svg.matchAll(/opacity='([\d.]+)'/g)];
-      expect(colors.length).toBeGreaterThan(1);
-      expect(caps.length).toBe(colors.length);
-      return colors.map((c, i) => ({
-        rgb: [c[1], c[2], c[3]].map((v) => Number(v) * 255),
-        a: Number(caps[i]![1]),
-      }));
-    };
-    // Floating surfaces are lacquer; cards in the page that use the sidebar token are raised stone (skins.css).
-    const wood = t.get("--color-bg-sidebar")!;
-    const textured: Record<string, [base: string, fx?: string][]> = {
-      "--color-bg": [[t.get("--color-bg")!, "--fx-granite"]],
-      "--color-bg-rail": [[t.get("--color-bg-rail")!, "--fx-veneer"]],
-      "--color-bg-sidebar": [
-        [wood, "--fx-veneer"],
-        [t.get("--color-bg")!, "--fx-granite"], // the member list
-        [t.get("--color-bg-elevated")!],
-      ],
-      "--color-bg-elevated": [[skin.fx![mode]["--fx-lacquer"]!]],
-      "--color-bg-hover": [[skin.fx![mode]["--fx-wood-hover"]!]],
-      "--color-bg-selected": [[skin.fx![mode]["--fx-wood-selected"]!]],
-    };
-    const failures: string[] = [];
-    for (const p of pairings) {
-      for (const [base, fx] of textured[p.bg] ?? []) {
-        const all = fx ? layers(fx) : [];
-        for (let set = 0; set < 1 << all.length; set++) {
-          let bg = parse(base).rgb;
-          all.forEach(({ rgb, a }, i) => {
-            if (set & (1 << i)) bg = bg.map((c, j) => rgb[j]! * a + c * (1 - a)) as typeof bg;
-          });
+  // The pairings above are checked on flat colours. Speakeasy paints its page and navigation with pictures, so each
+  // pairing is checked again over the darkest and the brightest pixel that can lie behind it.
+  it.each(["light", "dark"] as const)(
+    "the stone and wood of speakeasy keep every minimum, %s",
+    async (mode) => {
+      const skin = SKINS.speakeasy;
+      const fx = skin.fx![mode];
+      const t = tokenMap(mode === "light" ? 1 : 2);
+      for (const [k, v] of Object.entries(skin[mode])) t.set(k, v);
+      /** The two extreme colours of a texture under washes of translucent colour. */
+      const extremes = async (texture: string, ...washes: string[]) => {
+        const name = /^var\(--tex-([a-z-]+)\)$/.exec(fx[texture]!)![1]!;
+        const { data, info } = await sharp(join(import.meta.dirname, `textures/${name}.webp`))
+          .removeAlpha()
+          .raw()
+          .toBuffer({ resolveWithObject: true });
+        let [low, high] = [Infinity, -Infinity];
+        const found: [number, number, number][] = [];
+        for (let i = 0; i < data.length; i += info.channels) {
+          const rgb: [number, number, number] = [data[i]!, data[i + 1]!, data[i + 2]!];
+          const l = luminance(rgb);
+          if (l < low) [low, found[0]] = [l, rgb];
+          if (l > high) [high, found[1]] = [l, rgb];
+        }
+        return found.map((rgb) =>
+          washes.reduce((under, wash) => {
+            const w = parse(wash);
+            return under.map((c, j) => w.rgb[j]! * w.a + c * (1 - w.a)) as typeof under;
+          }, rgb),
+        );
+      };
+      const flat = (hex: string) => [parse(hex).rgb];
+      const shade = fx["--fx-wood-shade"]!;
+      const stone = await extremes("--fx-stone");
+      const wood = await extremes("--fx-wood", shade);
+      // Floating surfaces are lacquer; the member list is stone; cards in the page are the elevated colour (skins.css).
+      const behind: Record<string, [number, number, number][]> = {
+        "--color-bg": stone,
+        "--color-bg-rail": wood,
+        "--color-bg-sidebar": [...wood, ...stone, ...flat(t.get("--color-bg-elevated")!)],
+        "--color-bg-elevated": flat(fx["--fx-lacquer"]!),
+        "--color-bg-hover": [
+          ...(await extremes("--fx-wood", shade, fx["--fx-row-hover"]!)),
+          ...flat(fx["--fx-lacquer-hover"]!),
+        ],
+        "--color-bg-selected": [
+          ...(await extremes("--fx-wood", shade, fx["--fx-row-selected"]!)),
+          ...flat(fx["--fx-lacquer-selected"]!),
+        ],
+      };
+      const failures: string[] = [];
+      for (const p of pairings) {
+        for (const bg of behind[p.bg] ?? []) {
           const r = ratio(parse(t.get(p.fg)!).rgb, bg);
-          if (r < p.min) failures.push(`${p.fg} on ${p.bg} with ${fx} #${set}: ${r.toFixed(2)} < ${p.min}`);
+          if (r < p.min)
+            failures.push(`${p.fg} on ${p.bg} at ${bg.map(Math.round).join()}: ${r.toFixed(2)} < ${p.min}`);
         }
       }
-    }
-    expect(failures).toEqual([]);
-  });
+      expect(failures).toEqual([]);
+    },
+  );
 
-  it("textures are inline: no theme fetches anything", () => {
-    for (const name of SKIN_NAMES) {
-      for (const mode of ["light", "dark"] as const) {
-        for (const [k, v] of Object.entries(SKINS[name].fx?.[mode] ?? {})) {
-          for (const [, url] of v.matchAll(/url\("([^"]*)"\)/g)) {
-            expect(url, `${name} ${mode} ${k}`).toMatch(/^data:image\/svg\+xml,/);
-            const refs = decodeURIComponent(url!).replace("xmlns='http://www.w3.org/2000/svg'", "");
-            expect(refs, `${name} ${mode} ${k}`).not.toMatch(/https?:|href|@import/);
-          }
-        }
-      }
+  it("textures are our own files, and small", () => {
+    const css = readFileSync(join(import.meta.dirname, "skins.css"), "utf8");
+    const files = [...css.matchAll(/url\(([^)]*)\)/g)].map((m) => m[1]!.replace(/"/g, ""));
+    expect(files).toHaveLength(5);
+    for (const file of files) {
+      expect(file).toMatch(/^\.\/textures\/[a-z-]+\.webp$/);
+      expect(statSync(join(import.meta.dirname, file)).size, file).toBeLessThan(200_000);
     }
   });
 

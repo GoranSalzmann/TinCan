@@ -596,31 +596,84 @@
   }
 }
 
-/* ---- Speakeasy: black granite, mahogany, brushed gold ------------------------------------------------------------ */
+/* ---- Speakeasy: black stone, gold leaf, figured mahogany ---------------------------------------------------------- */
+
+/* Drawn by scripts/gen-textures.mjs. A browser fetches a file only where it is painted: in this theme and its preview. */
+:root {
+  --tex-leaf: url("./textures/leaf.webp");
+  --tex-stone-dark: url("./textures/stone-dark.webp");
+  --tex-stone-light: url("./textures/stone-light.webp");
+  --tex-wood-dark: url("./textures/wood-dark.webp");
+  --tex-wood-light: url("./textures/wood-light.webp");
+}
 
 [data-skin="speakeasy"] {
   /*
-   * Stone is the room. Veneer is one calm plane: the navigation and the sign-in wall. What floats is the same mahogany
-   * in smooth lacquer, so no grain runs behind a form. Gold marks what is active and nothing else. No bevels, no
-   * gloss, no framed panels. `.bg-bg`, `.bg-bg-rail` and `nav.bg-bg-sidebar` reach the sign-in and settings screens,
-   * which are outside the shell.
+   * Stone is the room. Wood is one plane: the navigation, shaded so its figure sits behind the names, and the sign-in
+   * wall at full strength. What floats is the same mahogany in smooth lacquer, so no grain runs behind a form. The gold
+   * in the stone is the only ornament: tarnished where there is text, bright where there is none. No bevels, no framed
+   * panels. `.bg-bg`, `.bg-bg-rail` and `nav.bg-bg-sidebar` reach the sign-in and settings screens, which are outside
+   * the shell.
    */
   & .bg-bg {
-    background-image: var(--fx-granite);
+    background-image: var(--fx-stone);
+    background-size: 1400px;
   }
-  & :is(nav.bg-bg-sidebar, .bg-bg-rail, .elev-2) {
-    --color-bg-hover: var(--fx-wood-hover);
-    --color-bg-selected: var(--fx-wood-selected);
+  & :is(nav.bg-bg-sidebar, .bg-bg-rail) {
+    --color-bg-hover: var(--fx-row-hover);
+    --color-bg-selected: var(--fx-row-selected);
     --color-border: color-mix(in srgb, var(--color-text) 9%, transparent);
+    background:
+      linear-gradient(var(--fx-wood-shade), var(--fx-wood-shade)),
+      var(--fx-wood) 0 0 / 760px var(--color-bg-sidebar);
   }
   & .elev-2 {
+    --color-bg-hover: var(--fx-lacquer-hover);
+    --color-bg-selected: var(--fx-lacquer-selected);
+    --color-border: color-mix(in srgb, var(--color-text) 9%, transparent);
     background: var(--fx-lacquer);
     border-color: color-mix(in srgb, var(--color-text) 12%, transparent);
   }
-  & :is(nav.bg-bg-sidebar, .bg-bg-rail) {
-    background:
-      var(--fx-light),
-      var(--fx-veneer) var(--color-bg-sidebar);
+  /* The sign-in wall: the board as it is, shaded only behind the two blocks of text, however tall they grow. */
+  & main > .bg-bg-rail {
+    --pad: 1.5rem;
+    --fade: 4rem;
+    background: var(--fx-wood) 0 0 / 1100px var(--color-bg-sidebar);
+    @media (width >= 48rem) {
+      --pad: 2.5rem;
+      --fade: 10rem;
+    }
+    & > div:not([aria-hidden]) {
+      margin: calc(-1 * var(--pad));
+      padding: var(--pad);
+    }
+    & > div:nth-last-child(2) {
+      padding-bottom: var(--fade);
+      background: linear-gradient(to bottom, var(--fx-wood-shade) calc(100% - var(--fade)), transparent);
+    }
+    & > div:last-child {
+      padding-top: var(--fade);
+      background: linear-gradient(to top, var(--fx-wood-shade) calc(100% - var(--fade)), transparent);
+    }
+  }
+  /* Beside the form (24rem wide, centred) nothing is written, so the leaf is bright there. */
+  & main.bg-bg > .bg-bg-rail + div {
+    position: relative;
+    isolation: isolate;
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background: var(--tex-leaf) 0 0 / 1400px;
+      mask-image: linear-gradient(
+        to right,
+        #000 calc(50% - 16rem),
+        transparent calc(50% - 12.5rem),
+        transparent calc(50% + 12.5rem),
+        #000 calc(50% + 16rem)
+      );
+    }
   }
   /* The voice dock and user panel are part of the same board; the member list is stone, like the conversation. */
   & nav :is(.bg-bg-sidebar, .bg-bg-rail),
@@ -677,9 +730,9 @@
   }
   /* The selected row: a thread of gold and light falling off along the board. */
   & nav :is(.channel-row, a)[aria-current="page"] {
-    background: linear-gradient(to right, var(--fx-wood-selected), transparent);
+    background: linear-gradient(to right, var(--fx-row-selected) 60%, transparent);
     &:dir(rtl) {
-      background: linear-gradient(to left, var(--fx-wood-selected), transparent);
+      background: linear-gradient(to left, var(--fx-row-selected) 60%, transparent);
     }
   }
   & .channel-row[aria-current="page"]::before {
