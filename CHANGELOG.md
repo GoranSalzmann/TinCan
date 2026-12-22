@@ -6,6 +6,12 @@ The release workflow copies the section for the tagged version into the GitHub R
 
 ## [Unreleased]
 
+## [2.3.1] - 2026-12-22
+
+### Changed
+
+- Dependency updates (minor and patch versions of the libraries and development tools). Nothing to do before you upgrade, and no new features. Among them are fixes in the WebSocket library (`ws` 8.23.3), the database query library (`kysely` 0.29.10), and the dialogs and menus of the web client (Radix).
+
 ## [2.3.0] - 2026-12-19
 
 ### Before you upgrade
@@ -285,7 +291,8 @@ First release (1.0.0). There was no public beta. Everything below was built befo
 - One server per community, SQLite only, no desktop or native mobile app, no two-factor login, no email.
 - The host can read text, files and, through the key derivation, voice.
 
-[Unreleased]: https://github.com/GoranSalzmann/TinCan/compare/v2.3.0...HEAD
+[Unreleased]: https://github.com/GoranSalzmann/TinCan/compare/v2.3.1...HEAD
+[2.3.1]: https://github.com/GoranSalzmann/TinCan/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/GoranSalzmann/TinCan/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/GoranSalzmann/TinCan/compare/v2.1.1...v2.2.0
 [2.1.1]: https://github.com/GoranSalzmann/TinCan/compare/v2.1.0...v2.1.1
